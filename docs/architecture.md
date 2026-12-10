@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | `core` | Standard library | Domain model, formats and long-running work |
 | `core_c` | `core` | Versioned C ABI (`jupiteredit_c.dll`) for consumers outside this repository |
-| `cli` | `core` | `jupiteredit-cli` for headless operations and benchmarks |
+| `cli` | `core` | `jupiteredit-cli` for headless operations and benchmarks. Planned to become a Rust binary running the Text Utilities operations on files and folders (suite plan §4.7). |
 | `viewmodels` | `core`, `jupiter::viewmodels`, Qt Core and Gui | `MainViewModel`: the open documents (`jupiter::WorkspaceViewModel`), recent files, window title and status |
 | `app` | `viewmodels`, `jupiter::editor`, `titania::ui`, Qt Widgets | The `JupiterEdit.exe` desktop app: the main window around `jupiter::DocumentTabs` and `jupiter::FindBar`, its menus and status bar |
 

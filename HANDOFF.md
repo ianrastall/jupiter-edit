@@ -10,6 +10,8 @@ The everyday-editor features of phase 2, built on jupiter-shared v0.2.0 (its `HA
 - **Changes on disk.** A file changed by another program reloads at once if it has no unsaved edits; otherwise a strip above the editor offers Reload and Keep my version. A deleted file offers Save. Reload (F5) is undoable. Checked when the file watcher fires and when the window is activated.
 - **View.** Word wrap (Alt+Z), Zoom in, out and reset (Ctrl+Plus, Ctrl+Minus, Ctrl+0; also Ctrl+wheel), Full screen (F11), Go to line (Ctrl+G). Word wrap and zoom are remembered.
 
+Next: the Text Utilities tools and the CLI, planned in the suite plan's §4.6 and §4.7 (`D:\titania\jupiter-shared\docs\plan.md`) and released in the steps listed under its phase 2. The next step is the Transform pane with the line, case and quote operations, recipes, find in files, and `jupiteredit-cli run`, `recipe` and `find`.
+
 Not done: find in files, the Transform pane, session restore, opening from Explorer into the running window (each launch is its own window), large-file mode, the editor's screen-reader interface. The icon is still the template's monogram.
 
 ## 10 December 2026 · 0.2.0
