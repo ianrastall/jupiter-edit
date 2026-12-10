@@ -26,14 +26,14 @@ int main(int argc, char* argv[])
     QCommandLineOption smokeTest(QStringLiteral("smoke-test"));
     smokeTest.setFlags(QCommandLineOption::HiddenFromHelp);
     arguments.addOption(smokeTest);
-    arguments.addPositionalArgument(QStringLiteral("file"), QStringLiteral("A file to open."));
+    arguments.addPositionalArgument(QStringLiteral("files"), QStringLiteral("Files to open."), QStringLiteral("[files...]"));
     arguments.process(app);
 
     jupiteredit::MainViewModel viewModel;
     jupiteredit::ui::MainWindow window(viewModel);
     window.show();
-    if (!arguments.positionalArguments().isEmpty()) {
-        window.openFile(arguments.positionalArguments().constFirst());
+    for (const QString& file : arguments.positionalArguments()) {
+        window.openFile(file);
     }
     if (arguments.isSet(smokeTest)) {
         QTimer::singleShot(0, &app, [&] { app.exit(window.smokeTest() ? 0 : 1); });

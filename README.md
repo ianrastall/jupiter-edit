@@ -2,7 +2,7 @@
 
 Part of Titania. A text editor with the Text Utilities operations built in, for files of any size. One of the Jupiter editors (JupiterEdit, JupiterMD, JupiterHTML).
 
-In early development: it opens, edits, undoes and saves one text file at a time, keeping its encoding and line endings. See [the suite plan](../jupiter-shared/docs/plan.md).
+In early development: documents in tabs, find and replace with regular expressions, a choice of encoding and line endings, and reload when a file changes on disk. See [the suite plan](https://github.com/ianrastall/jupiter-shared/blob/main/docs/plan.md).
 
 ## Install
 
@@ -16,11 +16,11 @@ The CLI is installed beside the app:
 
 ## Build
 
-The document core and editor come from [jupiter-shared](../jupiter-shared). Until it is published, point the build at the working copy once per build folder:
+The document core and editor come from [jupiter-shared](https://github.com/ianrastall/jupiter-shared), fetched at the tag pinned in `CMakeLists.txt`. To build against a working copy, add `-DFETCHCONTENT_SOURCE_DIR_JUPITER_SHARED=D:/titania/jupiter-shared` to the configure command.
 
 ```powershell
 . D:\titania\toolchain\Enter-Toolchain.ps1
-cmake --preset windows-msvc-release -DFETCHCONTENT_SOURCE_DIR_JUPITER_SHARED=D:/titania/jupiter-shared
+cmake --preset windows-msvc-release
 cmake --build --preset windows-msvc-release
 ctest --preset windows-msvc-release
 .\installer\build.ps1

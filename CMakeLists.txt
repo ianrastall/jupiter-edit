@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.28)
-project(JupiterEdit VERSION 0.2.0 LANGUAGES C CXX)
+project(JupiterEdit VERSION 0.3.0 LANGUAGES C CXX)
 
 # titania-ui at a pinned tag from GitHub. Set FETCHCONTENT_SOURCE_DIR_TITANIA_UI in a
 # user preset to build against a working copy instead. SOURCE_SUBDIR only populates it here, so the
@@ -22,7 +22,7 @@ include(CTest)
 set(JUPITER_SHARED_REPOSITORY "https://github.com/ianrastall/jupiter-shared.git" CACHE STRING "jupiter-shared Git repository")
 FetchContent_Declare(jupiter_shared
     GIT_REPOSITORY "${JUPITER_SHARED_REPOSITORY}"
-    GIT_TAG v0.1.0
+    GIT_TAG v0.2.0
 )
 FetchContent_MakeAvailable(jupiter_shared)
 
