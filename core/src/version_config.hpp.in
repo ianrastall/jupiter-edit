@@ -1,0 +1,3 @@
+#pragma once
+
+#define JUPITEREDIT_PROJECT_VERSION "@PROJECT_VERSION@"
