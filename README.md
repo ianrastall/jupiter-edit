@@ -27,4 +27,4 @@ ctest --preset windows-msvc-release
 .\installer\test.ps1
 ```
 
-`build\windows-msvc-release\bin` holds the app, the CLI, the C ABI DLL and the tests. Setup is written to `build\installer\JupiterEditSetup.exe`. See [architecture](docs/architecture.md), [handoff](HANDOFF.md) and [third-party dependencies](THIRD_PARTY.md). JupiterEdit is licensed under the [MIT License](LICENSE).
+`build\windows-msvc-release\bin` holds the app, the CLI, the C ABI DLL and the tests. Setup is written to `JupiterEditSetup.exe` in the repository root. See [architecture](docs/architecture.md), [handoff](HANDOFF.md) and [third-party dependencies](THIRD_PARTY.md). JupiterEdit is licensed under the [MIT License](LICENSE).
