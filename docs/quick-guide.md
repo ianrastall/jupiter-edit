@@ -1,6 +1,28 @@
-# Jupiter 0.8.0
+# Jupiter 0.9.0
 
 Open **Jupiter** from Start. Try the following with a spare tab before working on a real file.
+
+## Record a macro and give it a shortcut
+
+Try adding a semicolon to the end of each line in a list.
+
+1. Put the caret on the first line. Press **Ctrl+Shift+R** or choose **Macro → Start recording**. A **Recording — Stop** button appears in the status bar.
+2. Press **End**, type a semicolon, press **Down**, then **Home**. This edits the first line and leaves you on the second.
+3. Press **Ctrl+Shift+R** again to stop. Press **Ctrl+Alt+R** to try the recording once on the next line. **Ctrl+Z** undoes that playback.
+4. Choose **Macro → Save recording**. Enter a name such as *End lines with a semicolon*. Click the shortcut field and press an unused combination, or leave it blank. Choose **Save**. The macro appears at the bottom of the Macro menu and stays available after restarting Jupiter.
+5. To finish the list, choose **Macro → Run multiple times**, select the saved macro or last recording, and choose a count or **Run to the end of the document**. One **Ctrl+Z** reverses the entire batch. Run to the end stops when the macro no longer makes progress toward the last line. Include a step such as **Down** in a line-by-line macro.
+
+**Macro → Manage macros** lets you rename a macro, change or clear its shortcut, or delete it. **Macro → Keyboard shortcuts** lets you search menu commands, including transformations and Text Utilities. Select a command, press a combination in the shortcut field and choose **Assign**. You can also clear the binding or restore its default. Jupiter keeps standard shortcuts such as **Ctrl+S** reserved and flags conflicts.
+
+Record with one caret or one ordinary selection. Jupiter captures keyboard edits, movement, selection and clipboard commands. Paste uses the clipboard at playback time. Mouse positioning, search dialogs, file operations and tool windows are outside a recording. Clicking in the editor or changing tabs stops recording. A macro runs in the active document. With two panes open, focus the intended pane first.
+
+Only explicitly saved macros survive a restart. They include the text you typed, so avoid recording sensitive information. Jupiter protects the library with your Windows account and stores it separately from tab recovery.
+
+## Edit a column
+
+Hold **Alt** and drag to select a rectangle, including space beyond short lines. Type to edit the rows together or press **Alt+C** for **Edit → Column editor**. Choose **Text** for a repeated value or **Numbers** to set a first number, increment and minimum digits. For example, 7, 2 and 3 produce 007, 009, 011.
+
+A rectangle is replaced. With an ordinary selection, Jupiter inserts at its starting column on the selected lines. With just a caret, it inserts from that line through the end of the document. Short rows are padded with spaces. **Ctrl+Z** undoes the column operation in one step.
 
 ## Work on two documents side by side
 

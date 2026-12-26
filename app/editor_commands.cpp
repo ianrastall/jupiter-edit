@@ -1,4 +1,6 @@
 #include "main_window.hpp"
+#include <QApplication>
+#include <QKeyEvent>
 #include "utilities.hpp"
 #include <jupiter/source_editor.hpp>
 #include <jupiter/document_tabs.hpp>
@@ -9,8 +11,6 @@
 #include <QFileInfo>
 #include <QMenuBar>
 #include <QSettings>
-#include <QApplication>
-#include <QKeyEvent>
 #include <QTimer>
 #include <array>
 
@@ -130,6 +130,9 @@ void MainWindow::configureEditor(jupiter::SourceEditor *e)
     if (!e->property("configured").toBool())
     {
         e->setProperty("configured", true);
+        e->send(SCI_CLEARCMDKEY, 'D' | (SCMOD_CTRL << 16));
+        e->send(SCI_CLEARCMDKEY, 'L' | (SCMOD_CTRL << 16));
+        e->send(SCI_CLEARCMDKEY, 'L' | ((SCMOD_CTRL | SCMOD_SHIFT) << 16));
         e->send(SCI_SETMARGINWIDTHN, 1, 14);
         e->send(SCI_SETMARGINMASKN, 1, 1);
         e->send(SCI_SETMARGINSENSITIVEN, 1, 1);
@@ -161,6 +164,7 @@ void MainWindow::configureEditor(jupiter::SourceEditor *e)
     QSettings settings;
     e->send(SCI_SETVIEWWS, settings.value("view/whitespace", false).toBool() ? SCWS_VISIBLEALWAYS : SCWS_INVISIBLE);
     e->send(SCI_SETVIEWEOL, settings.value("view/eol", false).toBool());
+    e->send(SCI_SETVIRTUALSPACEOPTIONS, SCVS_RECTANGULARSELECTION);
     e->send(SCI_SETUSETABS, !settings.value("view/spaces", false).toBool());
     e->send(SCI_SETTABWIDTH, settings.value("view/tabWidth", 4).toInt());
     highlight(e);
@@ -222,17 +226,24 @@ void MainWindow::editorMenus(QMenu *edit, QMenu *view)
         });
     }
     edit->addSeparator();
-    // Deliver real key events so SourceEditor flushes each Scintilla edit to the Rust session.
-    auto editKey = [this, edit](QString name, int key, Qt::KeyboardModifiers mods) {
-        edit->addAction(name, QKeySequence(QKeyCombination(mods, static_cast<Qt::Key>(key))), this,
-                        [this, key, mods] {
-                            QKeyEvent press(QEvent::KeyPress, key, mods);
-                            QApplication::sendEvent(editor(), &press);
-                        });
+    // Qt owns the customizable bindings. Enable the native key only during
+    // dispatch, so SourceEditor flushes the edits before the action returns.
+    auto editKey = [this, edit](QString name, Qt::Key key, Qt::KeyboardModifiers mods, unsigned id) {
+        edit->addAction(name, QKeySequence(QKeyCombination(mods, key)), this, [this, key, mods, id] {
+            auto *e = editor();
+            if (!e)
+                return;
+            const auto flags = SCMOD_CTRL | (mods.testFlag(Qt::ShiftModifier) ? SCMOD_SHIFT : 0);
+            const auto nativeKey = static_cast<int>(key) | (flags << 16);
+            e->send(SCI_ASSIGNCMDKEY, nativeKey, id);
+            QKeyEvent press(QEvent::KeyPress, key, mods);
+            QApplication::sendEvent(e, &press);
+            e->send(SCI_CLEARCMDKEY, nativeKey);
+        });
     };
-    editKey("Duplicate selection or line", Qt::Key_D, Qt::ControlModifier);
-    editKey("Delete line", Qt::Key_L, Qt::ControlModifier | Qt::ShiftModifier);
-    editKey("Cut line", Qt::Key_L, Qt::ControlModifier);
+    editKey("Duplicate selection or line", Qt::Key_D, Qt::ControlModifier, SCI_SELECTIONDUPLICATE);
+    editKey("Delete line", Qt::Key_L, Qt::ControlModifier | Qt::ShiftModifier, SCI_LINEDELETE);
+    editKey("Cut line", Qt::Key_L, Qt::ControlModifier, SCI_LINECUT);
     auto *bookmarks = edit->addMenu("Bookmarks");
     bookmarks->addAction("Toggle bookmark", QKeySequence("Ctrl+F2"), this, [this] {
         auto *e = editor();

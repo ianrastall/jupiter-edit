@@ -52,6 +52,12 @@ The 0.6 manifest reader recognizes the 0.5 layout. Named sessions use the same p
 
 A batch binds each document through a QPointer, path and revision. It checks all targets before applying edits from the end of each document. Dense edits are compacted into one span. Each tab gets a single undo step through the shared core. Undo batch verifies all affected tabs before reversing any. Editing an unrelated tab after replacement does not prevent undo. The panel keeps history in memory only.
 
+## Recorded edits and keyboard shortcuts
+
+The Macro menu listens to Scintilla notifications on one source editor only during explicit recording. The recorder copies transient text immediately. Only relative commands in the allowlist and owned text can be saved. Clipboard commands read or write the clipboard when run. The library uses the same atomic Windows user protection as recovery, in a separate versioned file beside the session folder. A worker reads and writes it. The interface installs a changed library only after the write succeeds.
+
+Playback uses a private Scintilla buffer initialized with the source text, selection, indentation and line endings. The editor collects byte edits in execution order and checks the original revision before applying them as one document transaction. Long runs yield to a modal progress dialog and stop on cancellation. Run to end checks remaining lines after each pass. A recording is limited to 10,000 steps and 1 MiB of input. Playback is bounded by 250,000 commands, 100,000 edits and 32 MiB of changed bytes. Column editing uses visual columns and constructs bottom-up edits in a single transaction.
+
 ## Tool integration
 
 The native menus and Scintilla commands live in `app/editor_commands.cpp`. The syntax selector uses Lexilla, briefly disables automatic highlighting for large inputs by selecting plain text, and allows manual overrides. Folder search runs on a worker and returns file paths, line numbers and excerpts. The UI owns cancellation.

@@ -45,6 +45,9 @@ int main(int argc, char *argv[])
     QCommandLineOption searchCheck(QStringLiteral("check-search"));
     searchCheck.setFlags(QCommandLineOption::HiddenFromHelp);
     arguments.addOption(searchCheck);
+    QCommandLineOption macroCheck(QStringLiteral("check-macros"));
+    macroCheck.setFlags(QCommandLineOption::HiddenFromHelp);
+    arguments.addOption(macroCheck);
     QCommandLineOption paneCheck(QStringLiteral("check-panes"));
     paneCheck.setFlags(QCommandLineOption::HiddenFromHelp);
     arguments.addOption(paneCheck);
@@ -52,6 +55,8 @@ int main(int argc, char *argv[])
                                     QStringLiteral("[files...]"));
     arguments.process(app);
 
+    if (arguments.isSet(macroCheck))
+        return jupiteredit::ui::MainWindow::checkMacros();
     if (arguments.isSet(paneCheck))
         return jupiteredit::ui::MainWindow::checkPanes();
     if (arguments.isSet(searchCheck))

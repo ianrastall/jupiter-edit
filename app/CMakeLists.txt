@@ -2,7 +2,7 @@ titania_add_app(app
     OUTPUT_NAME Jupiter
     DISPLAY_NAME "Jupiter"
     ICON resources/app.ico
-    SOURCES panes.cpp navigation.cpp search_panel.cpp tab_commands.cpp session_check.cpp editor_session.hpp editor_session.cpp editor_commands.cpp tool_page.cpp tool_page.hpp utilities.cpp utilities.hpp main.cpp main_window.cpp main_window.hpp
+    SOURCES macros.cpp macro_engine.hpp macro_engine.cpp column_editor.cpp panes.cpp navigation.cpp search_panel.cpp tab_commands.cpp session_check.cpp editor_session.hpp editor_session.cpp editor_commands.cpp tool_page.cpp tool_page.hpp utilities.cpp utilities.hpp main.cpp main_window.cpp main_window.hpp
 )
 target_link_libraries(app PRIVATE viewmodels jupiter::editor)
 

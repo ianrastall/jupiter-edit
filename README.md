@@ -2,7 +2,9 @@
 
 Jupiter is a Windows text editor built with Titania. Open several documents in tabs, use regular expressions to find and replace text, choose file encodings and line endings, and reload files changed by other programs.
 
-**0.8.0** adds side-by-side editing. Open two tabs and press **Ctrl+\**. Pick a document above either pane, resize the split and switch sides with **F6**. **Ctrl+Alt+O** opens a folder, **Ctrl+Shift+J** searches the document outline, and **Alt+Left** and **Alt+Right** revisit previous locations.
+**0.9.0** adds keyboard macros. Press **Ctrl+Shift+R** to start and stop, then **Ctrl+Alt+R** to replay. Use **Macro → Save recording** to name a macro and give it a shortcut. Repeat a macro across lines and undo the whole run with **Ctrl+Z**. **Macro → Keyboard shortcuts** customizes menu commands. **Alt+C** inserts text or a number sequence down a column.
+
+For side-by-side editing, use **View → Side by side**. Open two tabs and press **Ctrl+\**. Pick a document above either pane, resize the split and switch sides with **F6**. **Ctrl+Alt+O** opens a folder, **Ctrl+Shift+J** searches the document outline, and **Alt+Left** and **Alt+Right** revisit previous locations.
 
 [Download the latest Windows installer](https://github.com/ianrastall/jupiter-edit/releases/latest/download/JupiterSetup.exe) or read the [quick guide](docs/quick-guide.md).
 

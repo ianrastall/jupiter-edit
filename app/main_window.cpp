@@ -300,6 +300,7 @@ void jupiteredit::ui::MainWindow::buildMenus()
     editorMenus(edit,view);
     utilities_ = new Utilities(this, viewModel_.workspace(), [this]{ return editor(); });
     utilities_->menus(menuBar());
+    buildMacros(edit);
     QMenu* help = menuBar()->addMenu(tr("&Help"));
     QAction* about = help->addAction(tr("&About %1").arg(titania::identity().name));
     connect(about, &QAction::triggered, this, [this] { titania::showAbout(this); });
@@ -671,6 +672,7 @@ void jupiteredit::ui::MainWindow::dropEvent(QDropEvent* event)
 
 void jupiteredit::ui::MainWindow::startSession(const QString& folder,const QStringList& paths)
 {
+    loadMacros(folder);
     session_=new EditorSession(this,viewModel_.workspace(),tabs_,folder,remember_->isChecked());
     session_->status=[this](const QString& message){viewModel_.setStatus(message);};
     session_->onError=[this](const QString& message){showFailure(tr("Session recovery"),message);};
@@ -693,7 +695,7 @@ bool jupiteredit::ui::MainWindow::activateSession(const QStringList& paths)
 void jupiteredit::ui::MainWindow::closeEvent(QCloseEvent* event)
 {
     if (!closing_) {
-        if (copying_ || (session_ && (session_->namedBusy() || session_->restoring()))) {
+        if (copying_ || macrosBusy() || (session_ && (session_->namedBusy() || session_->restoring()))) {
             event->ignore();
             viewModel_.setStatus(tr("Wait for the current operation to finish before closing."));
             return;
@@ -740,7 +742,7 @@ void jupiteredit::ui::MainWindow::checkTools()
 bool jupiteredit::ui::MainWindow::smokeTest()
 {
     const auto menus = menuBar()->actions();
-    if (menus.size() != 8 || status_->text() != QStringLiteral("Ready") || tabs_->count() != 1
+    if (menus.size() != 9 || status_->text() != QStringLiteral("Ready") || tabs_->count() != 1
         || editor() == nullptr || editor()->document() != &current()) {
         return false;
     }

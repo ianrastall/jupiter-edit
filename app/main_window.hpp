@@ -40,6 +40,7 @@ class EditorPanes;
 class Navigation;
 class EditorSession;
 class Utilities;
+class Macros;
 class MainWindow final : public QMainWindow {
     Q_OBJECT
 
@@ -50,6 +51,7 @@ public:
     void startSession(const QString& folder, const QStringList& paths);
     static int checkSession();
     static int checkSearch();
+    static int checkMacros();
     static int checkPanes();
     bool activateSession(const QStringList& paths);
     void checkTools();
@@ -74,6 +76,11 @@ private:
     friend class SearchPanel;
     void editorMenus(QMenu* edit, QMenu* view);
     void buildMenus();
+    void buildMacros(QMenu *edit);
+    void loadMacros(const QString &folder);
+    bool macrosBusy() const;
+    friend class Macros;
+    Macros *macros_ = nullptr;
     void buildPanes(QMenu* view);
     void openBeside(const QString& path);
     void savePaneLayout();

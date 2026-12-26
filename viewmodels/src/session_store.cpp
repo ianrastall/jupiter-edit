@@ -41,11 +41,13 @@ bool protect(const QByteArray &in, QByteArray &out, bool encrypt)
     return true;
 }
 
+} // namespace
+
 QString saveBlob(const QString &path, const QByteArray &data)
 {
     QByteArray protectedBytes;
     if (!protect(data, protectedBytes, true))
-        return "Windows could not protect the session data.";
+        return "Windows could not protect the data.";
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly) || file.write(protectedBytes) != protectedBytes.size() || !file.commit())
         return "Could not write " + QDir::toNativeSeparators(path) + ". " + file.errorString();
@@ -61,6 +63,8 @@ bool loadBlob(const QString &path, QByteArray &data)
     return f.error() == QFile::NoError && !bytes.isEmpty() && protect(bytes, data, false);
 }
 
+namespace
+{
 bool validId(const QString &id)
 {
     return !QUuid::fromString(id).isNull() && QUuid::fromString(id).toString(QUuid::WithoutBraces) == id;

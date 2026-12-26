@@ -1,5 +1,15 @@
 # Handoff
 
+## Jupiter 0.9.0 · December 2026
+
+Installed over 0.8.0. Use Ctrl+Shift+R to start and stop recording, Ctrl+Alt+R to replay, and Macro → Save recording to name a macro and bind a shortcut. The Macro menu also manages saved macros and command shortcuts. Alt+C opens the column editor. The [quick guide](docs/quick-guide.md) includes a worked example.
+
+Keyboard macros operate in one document with one ordinary selection. Paste reads the current clipboard. The last recording is temporary unless saved. The protected library sits beside the session directory and is independent of session recovery. The editor stops recording on tab changes and mouse clicks in the editor. File actions, mouse paths and dialogs are outside the recorded command set. See [architecture](docs/architecture.md) for limits.
+
+All ten CTest checks passed in both Debug and Release. The isolated macro check covers keyboard shortcut dispatch, editing and navigation, Unicode, newline handling, saving through the dialog, conflict checks, reassignment, restart, repeat counts, a short last line, non-progress, one-step undo, tab changes, line deletion, rectangular editing and numbered columns crossing a tab. The Release run replayed a six-step macro over 1,000 rows on the GUI thread in 33 ms and undid the run in 2 ms. In the same run, previewing 24,000 matches in 12 tabs took 38 ms on a worker, applying took 8 ms and undo took 3 ms. Splitting two 2,000-line documents took 6 ms.
+
+The temporary clean-install test avoids an existing installation. The in-place upgrade verified the installed binary against Release, the uninstaller version, the Start shortcut and its AppUserModelID. The installed Start entry passed smoke in 438 ms, tools in 1,238 ms, session in 8,871 ms, search in 1,047 ms, panes in 2,645 ms and macros in 975 ms. All 34 tool pages were present. The CLI reported 0.9.0.
+
 ## Jupiter 0.8.0 · December 2026
 
 Installed over 0.7.0. The public upgrade path retains the JupiterEdit installer GUID, installation directory and Start identity. Use View → Side by side or Ctrl+\. Each side shows a different tab. F6 changes focus, Single view keeps all tabs, and the divider and orientation are remembered. A folder file can open next to the current document. See the [quick guide](docs/quick-guide.md).

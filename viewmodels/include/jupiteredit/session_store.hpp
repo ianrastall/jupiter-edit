@@ -6,6 +6,10 @@
 
 namespace jupiteredit::session
 {
+// Atomic, user-protected files. Call on a worker.
+QString saveBlob(const QString &path, const QByteArray &data);
+bool loadBlob(const QString &path, QByteArray &data);
+
 struct Tab
 {
     QString path;
