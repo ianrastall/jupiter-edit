@@ -5,11 +5,31 @@
 
 namespace jupiteredit::search
 {
+bool Counter::valid() const
+{
+    return repeat > 0 && width >= 0 && width <= 64 && (base == 2 || base == 8 || base == 10 || base == 16);
+}
+
+QString Counter::format(qsizetype ordinal) const
+{
+    // The search cap and int inputs keep all intermediates within 64 bits.
+    const qint64 value = start + qint64(step) * (ordinal / repeat);
+    const QString sign = value < 0 ? "-" : "";
+    const auto digits = QString::number(qAbs(value), base).toUpper();
+    return spaces ? (sign + digits).rightJustified(width, ' ') : sign + digits.rightJustified(width, '0');
+}
+
+bool Query::numbered() const
+{
+    return replace.contains("${counter}");
+}
+
 namespace
 {
 constexpr qsizetype hitLimit = 100000;
 constexpr qsizetype outputLimit = 128 * 1024 * 1024;
-QString expand(const QString &value, const QRegularExpressionMatch *match, QString &error, qsizetype &remaining)
+QString expand(const QString &value, const QRegularExpressionMatch *match, QString &error, qsizetype &remaining,
+               QStringView counter = {}, bool literal = false)
 {
     QString result;
     auto add = [&](QStringView s) {
@@ -25,7 +45,19 @@ QString expand(const QString &value, const QRegularExpressionMatch *match, QStri
     {
         auto ch = value.at(i);
         const auto next = i + 1 < value.size() ? value.at(i + 1) : QChar();
-        if (ch == '\\' && (next == '\\' || next == 'n' || next == 'r' || next == 't' || next == '0'))
+        const auto tail = QStringView(value).sliced(i);
+        if (!counter.isNull() && tail.startsWith(u"$${counter}"))
+        {
+            add(QStringView(u"${counter}"));
+            i += 10;
+        }
+        else if (!counter.isNull() && tail.startsWith(u"${counter}"))
+        {
+            add(counter);
+            i += 9;
+        }
+        else if (!literal && ch == '\\' &&
+                 (next == '\\' || next == 'n' || next == 'r' || next == 't' || next == '0'))
         {
             QChar c = next == 'n'   ? QChar('\n')
                       : next == 'r' ? QChar('\r')
@@ -121,6 +153,12 @@ Result scan(const QList<Input> &inputs, const Query &q, const std::atomic_bool &
 {
     Result out;
     const bool regex = q.mode == Mode::Regex;
+    const bool numbered = q.numbered();
+    if (numbered && !q.counter.valid())
+    {
+        out.error = "Check the counter format and repeat count.";
+        return out;
+    }
     QString pattern = q.find;
     qsizetype budget = outputLimit;
     if (q.mode == Mode::Extended)
@@ -143,7 +181,8 @@ Result scan(const QList<Input> &inputs, const Query &q, const std::atomic_bool &
         out.error = "Invalid search pattern: " + re.errorString();
         return out;
     }
-    const QString literal = q.mode == Mode::Extended ? expand(q.replace, nullptr, out.error, budget) : q.replace;
+    const QString literal =
+        !numbered && q.mode == Mode::Extended ? expand(q.replace, nullptr, out.error, budget) : q.replace;
     if (!out.error.isEmpty())
         return out;
     out.edits.resize(inputs.size());
@@ -168,6 +207,7 @@ Result scan(const QList<Input> &inputs, const Query &q, const std::atomic_bool &
         int line = 1;
         if (src.start)
             line += lineBreaks(decode(QByteArrayView(src.text).first(src.start)));
+        const auto offset = q.counter.restart ? out.hits.size() : 0;
         bool first = true;
         while (it.hasNext())
         {
@@ -199,8 +239,11 @@ Result scan(const QList<Input> &inputs, const Query &q, const std::atomic_bool &
             byte += gap.toUtf8().size();
             line += lineBreaks(gap, start < s.size() && s[start] == '\n');
             const auto length = match.toUtf8().size();
-            QString replacement = regex ? expand(q.replace, &m, out.error, budget) : literal;
-            if (!regex)
+            const QString counter = numbered ? q.counter.format(out.hits.size() - offset) : QString{};
+            const QString replacement = regex || numbered ? expand(q.replace, regex ? &m : nullptr, out.error,
+                                                                   budget, counter, q.mode == Mode::Literal)
+                                                          : literal;
+            if (!regex && !numbered)
                 budget -= literal.size();
             if (budget < 0)
                 out.error = "Replacement text is too large. Narrow the search.";
@@ -213,8 +256,7 @@ Result scan(const QList<Input> &inputs, const Query &q, const std::atomic_bool &
                 ++right;
             QString context = s.mid(left, start - left) + "[" + match.left(120).toString() +
                               (match.size() > 120 ? "…" : "") + "]" + s.mid(finish, right - finish);
-            out.hits.push_back({tab, line, byte, length, std::move(context),
-                                replacement.size() > 180 ? replacement.left(180) + "…" : replacement});
+            out.hits.push_back({tab, line, byte, length, std::move(context), replacement});
             if (match != replacement)
             {
                 if (edits.empty())
@@ -241,9 +283,10 @@ bool Batch::current(const Workspace &ws) const
 {
     if (all && targets.size() != ws.count())
         return false;
+    int position = 0;
     for (const auto &t : targets)
-        if (!t.doc || ws.indexOf(t.doc) < 0 || t.doc->isBusy() || t.doc->path() != t.path ||
-            t.doc->revision() != t.revision)
+        if (!t.doc || (all && ordered && ws.document(position++) != t.doc) || ws.indexOf(t.doc) < 0 ||
+            t.doc->isBusy() || t.doc->path() != t.path || t.doc->revision() != t.revision)
             return false;
     return true;
 }

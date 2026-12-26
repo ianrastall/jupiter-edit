@@ -15,11 +15,20 @@ enum class Mode
     Extended,
     Regex
 };
+struct Counter
+{
+    int start = 1, step = 1, repeat = 1, width = 0, base = 10;
+    bool spaces = false, restart = false;
+    [[nodiscard]] bool valid() const;
+    [[nodiscard]] QString format(qsizetype ordinal) const;
+};
 struct Query
 {
     QString find, replace;
     Mode mode = Mode::Literal;
     bool matchCase = false, wholeWord = false;
+    Counter counter;
+    [[nodiscard]] bool numbered() const;
 };
 struct Input
 {
@@ -54,7 +63,7 @@ struct Target
 struct Batch
 {
     QList<Target> targets;
-    bool all = true;
+    bool all = true, ordered = false;
     bool current(const Workspace &ws) const;
     QString commit(Workspace &ws, const Result &result, Batch &undo) const;
     bool reverse(Workspace &ws);

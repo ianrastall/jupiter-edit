@@ -3,7 +3,14 @@
 #include <jupiteredit/main_view_model.hpp>
 #include <jupiteredit/tab_search.hpp>
 #include <jupiter/document_tabs.hpp>
-#include <jupiter/find_bar.hpp>
+#include "macro_engine.hpp"
+#include <titania/icons.hpp>
+#include <QFormLayout>
+#include <QDialogButtonBox>
+#include <QSpinBox>
+#include <QTimer>
+#include <QHideEvent>
+#include <QKeyEvent>
 #include <jupiter/source_editor.hpp>
 #include <titania/theme.hpp>
 #include <QAbstractTableModel>
@@ -93,7 +100,9 @@ class Results final : public QAbstractTableModel
         case 2:
             return singleLine(hit.context);
         default:
-            return hit.replacement.isEmpty() ? QStringLiteral("(delete)") : singleLine(hit.replacement);
+            return hit.replacement.isEmpty()
+                       ? QStringLiteral("(delete)")
+                       : singleLine(hit.replacement.left(180)) + (hit.replacement.size() > 180 ? "…" : "");
         }
     }
     void reset(Batch b = {}, Result r = {})
@@ -136,6 +145,20 @@ class SearchPanel final : public QDockWidget
     QTableView *table = new QTableView;
     QLabel *info = new QLabel;
     std::shared_ptr<std::atomic_bool> running;
+    Counter counter;
+    QPushButton *insertCounter = new QPushButton("Insert counter…");
+    QPushButton *one = new QPushButton("Replace next");
+    QTimer live;
+    QPointer<SourceEditor> highlighted;
+    int lastRow = -1;
+    enum class Intent
+    {
+        Preview,
+        Next,
+        Previous,
+        ReplaceNext
+    };
+    Intent pending = Intent::Preview;
 
   public:
     explicit SearchPanel(MainWindow *w)
@@ -161,10 +184,16 @@ class SearchPanel final : public QDockWidget
             first->addWidget(new QLabel(label));
             first->addWidget(field, 1);
             connect(field->lineEdit(), &QLineEdit::returnPressed, this, [this] {
-                if (!running)
+                if (scope->currentIndex() == 1)
+                    navigate(Intent::Next);
+                else if (!running)
                     preview();
             });
-            connect(field, &QComboBox::currentTextChanged, this, [this] { invalidate(); });
+            connect(field, &QComboBox::currentTextChanged, this, [this] {
+                invalidate();
+                if (isVisible() && scope->currentIndex() == 1 && !find->currentText().isEmpty())
+                    live.start();
+            });
         }
         scope->addItems({"All open tabs", "Current tab", "Selection"});
         scope->setAccessibleName("Search in");
@@ -172,18 +201,37 @@ class SearchPanel final : public QDockWidget
         mode->setAccessibleName("Search mode");
         mode->setToolTip("Extended understands \\n, \\r, \\t, \\0 and \\\\. Regex also supports $1 and ${name} in "
                          "replacements.");
-        first->addWidget(run);
-        first->addWidget(apply);
+        live.setInterval(210);
+        live.setSingleShot(true);
+        connect(&live, &QTimer::timeout, this, [this] {
+            if (isVisible())
+                preview(Intent::Preview, true);
+        });
+        first->addWidget(insertCounter);
+        connect(insertCounter, &QPushButton::clicked, this, [this] { configureCounter(); });
+        auto *buttons = new QHBoxLayout;
+        auto *previous = new QPushButton("Previous");
+        auto *next = new QPushButton("Next");
+        previous->setToolTip("Previous match (Shift+F3)");
+        next->setToolTip("Next match (F3)");
+        connect(next, &QPushButton::clicked, this, [this] { navigate(Intent::Next); });
+        connect(previous, &QPushButton::clicked, this, [this] { navigate(Intent::Previous); });
+        connect(one, &QPushButton::clicked, this, [this] { navigate(Intent::ReplaceNext); });
+        for (auto *b : {previous, next, run, one, apply})
+            buttons->addWidget(b);
+        buttons->addStretch();
         options->addWidget(scope);
         options->addWidget(mode);
         options->addWidget(matchCase);
         options->addWidget(whole);
         options->addStretch();
-        options->addWidget(reverse);
+        buttons->addWidget(reverse);
         reverse->setEnabled(false);
         actions->setText("Matches");
         actions->setPopupMode(QToolButton::InstantPopup);
         auto *marks = new QMenu(actions);
+        auto *select = marks->addAction("Select matches in active tab", this, [this] { selectHits(); });
+        connect(marks, &QMenu::aboutToShow, this, [this, select] { select->setEnabled(usable()); });
         auto *bookmark = marks->addAction("Bookmark matching lines", this, [this] { mark(-1); });
         auto *copy = marks->addAction("Copy matches", this, [this] { extract(false); });
         auto *extractTab = marks->addAction("Extract matches to new tab", this, [this] { extract(true); });
@@ -201,7 +249,7 @@ class SearchPanel final : public QDockWidget
                 a->setEnabled(usable());
         });
         actions->setMenu(marks);
-        options->addWidget(actions);
+        buttons->addWidget(actions);
         table->setModel(&model);
         table->setSelectionBehavior(QAbstractItemView::SelectRows);
         table->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -217,6 +265,7 @@ class SearchPanel final : public QDockWidget
         info->setWordWrap(true);
         layout->addLayout(first);
         layout->addLayout(options);
+        layout->addLayout(buttons);
         layout->addWidget(info);
         layout->addWidget(table, 1);
         setWidget(body);
@@ -235,6 +284,10 @@ class SearchPanel final : public QDockWidget
             connect(box, &QComboBox::currentIndexChanged, this, [this] { invalidate(); });
         for (auto *check : {matchCase, whole})
             connect(check, &QCheckBox::toggled, this, [this] { invalidate(); });
+        connect(w->tabs_, &jupiter::DocumentTabs::currentEditorChanged, this, [this](SourceEditor *) {
+            if (scope->currentIndex() != 0)
+                invalidate();
+        });
         invalidate();
     }
     ~SearchPanel() override
@@ -242,22 +295,9 @@ class SearchPanel final : public QDockWidget
         if (running)
             running->store(true);
     }
-    void openAll(bool replacing)
+    void open(bool replacing, bool all = false)
     {
-        auto *bar = window->findBar_;
-        if (bar->isVisible())
-        {
-            const auto q = bar->query();
-            find->setEditText(QString::fromStdString(q.pattern));
-            matchCase->setChecked(q.matchCase);
-            whole->setChecked(q.wholeWord);
-            mode->setCurrentIndex(q.regex ? 2 : 0);
-            for (auto *edit : bar->findChildren<QLineEdit *>())
-                if (edit->isVisible() && edit->placeholderText() == "Replace with")
-                    replace->setEditText(edit->text());
-            bar->close();
-        }
-        else if (auto *e = window->editor(); e && e->hasSelection())
+        if (auto *e = window->editor(); e && e->hasSelection() && !isVisible())
         {
             auto selection = e->selection();
             if (selection.end - selection.start <= 4096)
@@ -269,38 +309,256 @@ class SearchPanel final : public QDockWidget
                 find->setEditText(multi ? singleLine(text.replace("\\", "\\\\")) : text);
             }
         }
-        scope->setCurrentIndex(0);
+        scope->setCurrentIndex(all ? 0 : 1);
         show();
         raise();
         auto *field = replacing && !find->currentText().isEmpty() ? replace : find;
         field->setFocus();
         field->lineEdit()->selectAll();
+        if (!all && !find->currentText().isEmpty())
+            live.start();
     }
 
   private:
+    Query query() const
+    {
+        return {find->currentText(),    replace->currentText(), static_cast<Mode>(mode->currentIndex()),
+                matchCase->isChecked(), whole->isChecked(),     counter};
+    }
+
+    void configureCounter()
+    {
+        const bool exists = query().numbered();
+        QDialog dialog(this);
+        dialog.setWindowTitle(exists ? "Counter settings" : "Insert counter");
+        QFormLayout form(&dialog);
+        form.setContentsMargins(24, 24, 24, 24);
+        form.setSpacing(8);
+        QSpinBox start, step, repeat, width;
+        for (auto *field : {&start, &step})
+            field->setRange(-2147483647, 2147483647);
+        repeat.setRange(1, 100000);
+        width.setRange(0, 64);
+        width.setSpecialValueText("No padding");
+        width.setObjectName("counterWidth");
+        start.setValue(counter.start);
+        step.setValue(counter.step);
+        repeat.setValue(counter.repeat);
+        width.setValue(counter.width);
+        QComboBox base, pad;
+        base.addItem("Decimal", 10);
+        base.addItem("Hexadecimal", 16);
+        base.addItem("Octal", 8);
+        base.addItem("Binary", 2);
+        base.setCurrentIndex(base.findData(counter.base));
+        pad.addItems({"Zeros", "Spaces"});
+        pad.setCurrentIndex(counter.spaces ? 1 : 0);
+        QCheckBox reset("Restart in each tab");
+        reset.setChecked(counter.restart);
+        QLabel sample;
+        sample.setTextFormat(Qt::PlainText);
+        sample.setTextInteractionFlags(Qt::TextSelectableByMouse);
+        sample.setWordWrap(true);
+        sample.setMaximumWidth(410);
+        form.addRow("Start at", &start);
+        form.addRow("Increment", &step);
+        form.addRow("Repeat each value", &repeat);
+        form.addRow("Format", &base);
+        form.addRow("Minimum width", &width);
+        form.addRow("Pad with", &pad);
+        form.addRow(&reset);
+        form.addRow("Preview", &sample);
+        auto value = [&] {
+            return Counter{start.value(),
+                           step.value(),
+                           repeat.value(),
+                           width.value(),
+                           base.currentData().toInt(),
+                           pad.currentIndex() == 1,
+                           reset.isChecked()};
+        };
+        auto update = [&] {
+            const auto format = value();
+            QStringList examples;
+            for (int i = 0; i < 5; ++i)
+                examples << format.format(i);
+            sample.setText(examples.join("  ·  "));
+            pad.setEnabled(width.value() > 0);
+        };
+        for (auto *field : {&start, &step, &repeat, &width})
+            connect(field, &QSpinBox::valueChanged, &dialog, update);
+        for (auto *field : {&base, &pad})
+            connect(field, &QComboBox::currentIndexChanged, &dialog, update);
+        update();
+        QDialogButtonBox buttons(QDialogButtonBox::Cancel);
+        buttons.addButton(exists ? "Apply" : "Insert", QDialogButtonBox::AcceptRole);
+        form.addRow(&buttons);
+        connect(&buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        connect(&buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        if (dialog.exec() != QDialog::Accepted)
+            return;
+        counter = value();
+        if (!exists)
+            replace->lineEdit()->insert("${counter}");
+        invalidate();
+        replace->setFocus();
+        if (!find->currentText().isEmpty())
+            preview();
+    }
+
+    void clearLive()
+    {
+        if (highlighted)
+        {
+            highlighted->send(SCI_SETINDICATORCURRENT, INDICATOR_CONTAINER);
+            highlighted->send(SCI_INDICATORCLEARRANGE, 0, highlighted->send(SCI_GETLENGTH));
+            highlighted = nullptr;
+        }
+    }
+    void hideEvent(QHideEvent *event) override
+    {
+        live.stop();
+        clearLive();
+        QDockWidget::hideEvent(event);
+    }
+    void navigate(Intent intent)
+    {
+        if (find->currentText().isEmpty())
+        {
+            open(false);
+            return;
+        }
+        if (running)
+        {
+            pending = intent;
+            return;
+        }
+        if (model.rowCount() == 0 || !model.batch.current(ws))
+        {
+            preview(intent);
+            return;
+        }
+        moveToMatch(intent);
+    }
+    void moveToMatch(Intent intent)
+    {
+        if (!model.rowCount())
+            return;
+        auto *editor = window->editor();
+        const auto range = editor->selection();
+        const bool previous = intent == Intent::Previous;
+        const bool single = intent == Intent::ReplaceNext;
+        const auto &hits = model.result.hits;
+        if (single && (model.result.truncated || scope->currentIndex() != 1 || query().numbered()))
+            return;
+        int chosen = previous ? model.rowCount() - 1 : 0;
+        const auto current = ws.currentIndex();
+        for (int i = 0; i < model.rowCount(); ++i)
+        {
+            const int row = previous ? model.rowCount() - 1 - i : i;
+            const auto &hit = hits.at(row);
+            const int index = model.batch.all ? hit.tab : current;
+            if (index == current && lastRow == row && !hit.length && size_t(hit.start) == range.start &&
+                range.start == range.end && !single)
+                continue;
+            if (previous
+                    ? (index < current || (index == current && size_t(hit.start + hit.length) <= range.start))
+                    : (index > current || (index == current && (size_t(hit.start) >= range.end ||
+                                                                (single && size_t(hit.start) == range.start &&
+                                                                 size_t(hit.start + hit.length) == range.end)))))
+            {
+                chosen = row;
+                break;
+            }
+        }
+        if (single)
+        {
+            const auto h = hits.at(chosen);
+            jupiter::core::Edit edit{size_t(h.start), size_t(h.length), h.replacement.toStdString()};
+            editor->document()->breakTyping();
+            if (!editor->document()->applyExternalEdits({&edit, 1}))
+            {
+                stale();
+                return;
+            }
+            window->recordSearch(SearchOperation::ReplaceNext, query(), false);
+            invalidate();
+            info->setText("Replaced one match.");
+            return;
+        }
+        jump(chosen);
+        if (scope->currentIndex() == 1)
+            window->recordSearch(previous ? SearchOperation::Previous : SearchOperation::Next, query(), false);
+    }
+
+    void selectHits()
+    {
+        if (!usable() || !model.batch.current(ws))
+        {
+            stale();
+            return;
+        }
+        auto *e = window->editor();
+        QList<Hit> active;
+        for (const auto &hit : model.result.hits)
+        {
+            if (model.batch.targets[hit.tab].doc != ws.current())
+                continue;
+            if (active.size() >= 5000)
+            {
+                info->setText("Narrow the search to 5,000 selections or fewer.");
+                return;
+            }
+            active.append(hit);
+        }
+        if (active.isEmpty())
+        {
+            info->setText("No matches in the active tab.");
+            return;
+        }
+        e->send(SCI_SETSELECTION, active.front().start + active.front().length, active.front().start);
+        for (int i = 1; i < active.size(); ++i)
+            e->send(SCI_ADDSELECTION, active[i].start + active[i].length, active[i].start);
+        e->send(SCI_SETMAINSELECTION, 0);
+        e->send(SCI_SCROLLCARET);
+        e->setFocus();
+        info->setText(QString("Selected %1 matches. Type to edit them together.").arg(active.size()));
+    }
     bool usable() const
     {
         return !model.result.hits.isEmpty() && !model.result.truncated && !running;
     }
     void invalidate()
     {
+        live.stop();
+        pending = Intent::Preview;
+        lastRow = -1;
+        clearLive();
+        const bool numbered = query().numbered();
+        one->setEnabled(!numbered && scope->currentIndex() == 1);
+        one->setToolTip(numbered ? "Use Replace all to apply the previewed sequence."
+                                 : "Replace one match in the current tab.");
+        insertCounter->setToolTip("Use ${counter} to number matches. Use $${counter} for the literal text.");
+        insertCounter->setText(numbered ? "Counter settings…" : "Insert counter…");
         if (running)
             running->store(true);
         running.reset();
         model.reset();
         apply->setEnabled(false);
         run->setText("Find all");
-        info->setText(mode->currentIndex() == 2
+        info->setText(numbered
+                          ? "Find all previews the sequence in tab order. Use Replace all to apply the preview."
+                      : mode->currentIndex() == 2
                           ? "Regex supports lookaround. Use $1 or ${name} for a group and $$ for a dollar sign."
                       : mode->currentIndex() == 1
                           ? "Use \\r\\n for Windows line breaks, \\n for LF, \\t for tabs and \\\\ for a backslash."
                           : "Find all previews replacements. An empty replacement deletes matches.");
     }
-    void preview()
+    void preview(Intent intent = Intent::Preview, bool automatic = false)
     {
         invalidate();
-        Query query{find->currentText(), replace->currentText(), static_cast<Mode>(mode->currentIndex()),
-                    matchCase->isChecked(), whole->isChecked()};
+        pending = intent;
+        const Query query = this->query();
         if (query.find.isEmpty())
         {
             info->setText("Enter text to find.");
@@ -308,6 +566,7 @@ class SearchPanel final : public QDockWidget
         }
         Batch batch;
         batch.all = scope->currentIndex() == 0;
+        batch.ordered = query.numbered() && !query.counter.restart;
         QList<Input> input;
         for (int i = 0; i < ws.count(); ++i)
         {
@@ -337,8 +596,13 @@ class SearchPanel final : public QDockWidget
             batch.targets.append({doc, doc->revision(), name, doc->path()});
             input.append(std::move(source));
         }
-        record(find);
-        record(replace);
+        // Updating the history resets the cursor in an editable combo box.
+        // Leave the user's insertion point alone during live previews.
+        if (!automatic)
+        {
+            record(find);
+            record(replace);
+        }
         info->setText("Searching…");
         run->setText("Stop");
         auto token = running = std::make_shared<std::atomic_bool>(false);
@@ -372,6 +636,15 @@ class SearchPanel final : public QDockWidget
                               : summary);
             apply->setEnabled(result.changes > 0 && !result.truncated);
             model.reset(batch, std::move(result));
+            if (isVisible() && scope->currentIndex() == 1 && model.rowCount() <= 5000 && window->editor())
+            {
+                highlighted = window->editor();
+                highlighted->send(SCI_SETINDICATORCURRENT, INDICATOR_CONTAINER);
+                for (const auto &hit : model.result.hits)
+                    highlighted->send(SCI_INDICATORFILLRANGE, hit.start, hit.length);
+            }
+            if (pending != Intent::Preview)
+                moveToMatch(std::exchange(pending, Intent::Preview));
         });
         work->setFuture(
             QtConcurrent::run([input = std::move(input), query, token] { return scan(input, query, *token); }));
@@ -390,6 +663,8 @@ class SearchPanel final : public QDockWidget
             stale();
             return;
         }
+        lastRow = row;
+        table->selectRow(row);
         auto hit = model.result.hits.at(row);
         auto index = ws.indexOf(model.batch.targets[hit.tab].doc);
         ws.setCurrentIndex(index);
@@ -422,6 +697,8 @@ class SearchPanel final : public QDockWidget
         const auto done = "Changed " + matches(r.changes) + " in " + tabCount(r.changedTabs) +
                           ". Save the tabs to write the changes to disk.";
         const auto error = model.batch.commit(ws, r, undo);
+        if (error.isEmpty() && !model.batch.all)
+            window->recordSearch(SearchOperation::ReplaceAll, query(), scope->currentIndex() == 2);
         invalidate();
         info->setText(error.isEmpty() ? done : error);
         reverse->setEnabled(!undo.targets.isEmpty());
@@ -541,16 +818,133 @@ class SearchPanel final : public QDockWidget
 void MainWindow::buildSearch(QMenu *edit)
 {
     search_ = new SearchPanel(this);
+    auto *find = edit->addAction(titania::fluentIcon(titania::glyph::search), tr("&Find…"), QKeySequence::Find,
+                                 this, [this] { search_->open(false); });
+    find->setObjectName("findCurrent");
+    edit->addAction(tr("R&eplace…"), QKeySequence::Replace, this, [this] { search_->open(true); });
     edit->addAction("Find in all open tabs…", QKeySequence("Ctrl+Alt+F"), this,
-                    [this] { search_->openAll(false); });
+                    [this] { search_->open(false, true); });
     auto *replace = edit->addAction("Replace in all open tabs…", QKeySequence("Ctrl+Shift+H"), this,
-                                    [this] { search_->openAll(true); });
+                                    [this] { search_->open(true, true); });
     replace->setObjectName("replaceInTabs");
-    auto *all = new QPushButton("All tabs…", findBar_);
-    all->setToolTip("Find and replace in all open tabs (Ctrl+Shift+H)");
-    if (auto *grid = qobject_cast<QGridLayout *>(findBar_->layout()))
-        grid->addWidget(all, 0, grid->columnCount());
-    connect(all, &QPushButton::clicked, this, [this] { search_->openAll(false); });
+    edit->addAction(tr("Find &next"), QKeySequence::FindNext, this,
+                    [this] { search_->navigate(SearchPanel::Intent::Next); });
+    edit->addAction(tr("Find pre&vious"), QKeySequence::FindPrevious, this,
+                    [this] { search_->navigate(SearchPanel::Intent::Previous); });
+    edit->addAction("Select next occurrence", QKeySequence("Ctrl+J"), this, [this] { selectOccurrences(false); });
+    edit->addAction("Select all occurrences", QKeySequence("Ctrl+Alt+J"), this,
+                    [this] { selectOccurrences(true); });
+    auto addCaret = [this](int direction) {
+        auto *e = editor();
+        if (!e || e->send(SCI_SELECTIONISRECTANGLE) || e->send(SCI_GETSELECTIONS) >= 5000)
+            return;
+        const auto caret = e->send(SCI_GETCURRENTPOS);
+        const auto line = e->send(SCI_LINEFROMPOSITION, caret) + direction;
+        if (line < 0 || line >= e->send(SCI_GETLINECOUNT))
+            return;
+        const auto pos = e->send(SCI_FINDCOLUMN, line, e->send(SCI_GETCOLUMN, caret));
+        for (int i = 0; i < e->send(SCI_GETSELECTIONS); ++i)
+        {
+            if (e->send(SCI_GETSELECTIONNSTART, i) <= pos && e->send(SCI_GETSELECTIONNEND, i) >= pos)
+                return;
+        }
+        e->send(SCI_ADDSELECTION, pos, pos);
+        e->send(SCI_ENSUREVISIBLE, line);
+        e->send(SCI_SCROLLCARET);
+        e->setFocus();
+    };
+    edit->addAction("Add caret above", this, [addCaret] { addCaret(-1); });
+    edit->addAction("Add caret below", this, [addCaret] { addCaret(1); })->setObjectName("addCaretBelow");
+    edit->addAction("Remove main selection", this, [this] {
+        auto *e = editor();
+        if (e && e->send(SCI_GETSELECTIONS) > 1)
+            e->send(SCI_DROPSELECTIONN, e->send(SCI_GETMAINSELECTION));
+    });
+    edit->addAction("Keep only main selection", this, [this] {
+        if (auto *e = editor())
+            e->send(SCI_SETSEL, e->send(SCI_GETANCHOR), e->send(SCI_GETCURRENTPOS));
+    });
+}
+
+void MainWindow::selectOccurrences(bool all)
+{
+    auto *e = editor();
+    if (!e || e->send(SCI_SELECTIONISRECTANGLE))
+        return;
+    if (!e->hasSelection())
+    {
+        const auto caret = e->send(SCI_GETCURRENTPOS);
+        e->send(SCI_SETSEL, e->send(SCI_WORDSTARTPOSITION, caret, 1), e->send(SCI_WORDENDPOSITION, caret, 1));
+        if (!all || !e->hasSelection())
+            return;
+    }
+    const auto range = e->selection();
+    const auto text = e->document()->text();
+    const auto length = qsizetype(range.end - range.start);
+    if (!length || range.end > size_t(text.size()))
+        return;
+    const auto token = text.sliced(range.start, length);
+    constexpr int limit = 5000;
+    if (all)
+    {
+        QList<qsizetype> positions;
+        for (qsizetype pos = 0; (pos = text.indexOf(token, pos)) >= 0; pos += length)
+        {
+            if (positions.size() == limit)
+            {
+                viewModel_.setStatus("More than 5,000 occurrences. Use Replace all instead.");
+                return;
+            }
+            positions.append(pos);
+        }
+        if (positions.empty())
+            return;
+        e->send(SCI_SETSELECTION, positions.front() + length, positions.front());
+        int main = 0;
+        for (int i = 1; i < positions.size(); ++i)
+        {
+            e->send(SCI_ADDSELECTION, positions[i] + length, positions[i]);
+            if (size_t(positions[i]) == range.start)
+                main = i;
+        }
+        e->send(SCI_SETMAINSELECTION, main);
+    }
+    else
+    {
+        if (e->send(SCI_GETSELECTIONS) >= limit)
+        {
+            viewModel_.setStatus("Use Replace all for more than 5,000 selections.");
+            return;
+        }
+        QList<QPair<qsizetype, qsizetype>> used;
+        for (int i = 0; i < e->send(SCI_GETSELECTIONS); ++i)
+            used.append({e->send(SCI_GETSELECTIONNSTART, i), e->send(SCI_GETSELECTIONNEND, i)});
+        auto next = [&](qsizetype start, qsizetype end) {
+            while (start < end)
+            {
+                const auto found = text.indexOf(token, start);
+                if (found < 0 || found + length > end)
+                    break;
+                auto overlap = std::ranges::find_if(
+                    used, [&](auto r) { return found < r.second && found + length > r.first; });
+                if (overlap == used.end())
+                {
+                    e->send(SCI_ADDSELECTION, found + length, found);
+                    return true;
+                }
+                start = overlap->second;
+            }
+            return false;
+        };
+        if (!next(range.end, text.size()) && !next(0, range.start))
+        {
+            viewModel_.setStatus("No more occurrences.");
+            return;
+        }
+    }
+    e->send(SCI_SCROLLCARET);
+    e->setFocus();
+    viewModel_.setStatus(QString("%1 selections").arg(e->send(SCI_GETSELECTIONS)));
 }
 
 void MainWindow::bookmarkCommand(int command)
@@ -621,7 +1015,10 @@ void MainWindow::bookmarkCommand(int command)
     do                                                                                                             \
     {                                                                                                              \
         if (!(test))                                                                                               \
+        {                                                                                                          \
+            std::fprintf(stderr, "Search check failed at %d: %s\n", __LINE__, #test);                              \
             return __LINE__;                                                                                       \
+        }                                                                                                          \
     } while (false)
 int jupiteredit::ui::MainWindow::checkSearch()
 {
@@ -745,13 +1142,85 @@ int jupiteredit::ui::MainWindow::checkSearch()
     CHECK_SEARCH(ws.current()->text() == "Hello\r\nhello\r\nhello\r\nHELLO");
     p->find->setEditText("never matches test");
     CHECK_SEARCH(find() && !p->apply->isEnabled() && p->model.rowCount() == 0);
-    // Check that the existing quick find bar hands off its query.
-    w.findBar_->showFind();
-    auto *quick = w.findBar_->findChild<QLineEdit *>();
-    CHECK_SEARCH(quick);
-    quick->setText("shared query");
-    p->openAll(false);
-    CHECK_SEARCH(p->find->currentText() == "shared query" && !w.findBar_->isVisible());
+    // Both menu entries use the same query and engine.
+    p->open(false);
+    p->find->setEditText("shared query");
+    p->open(false, true);
+    CHECK_SEARCH(p->find->currentText() == "shared query" && p->scope->currentIndex() == 0);
+    auto *numbers = ws.newDocument();
+    const QByteArray initial = "XXX and XXX\r\nline XXX";
+    CHECK_SEARCH(append(numbers, initial));
+    auto *secondNumbers = ws.newDocument();
+    CHECK_SEARCH(append(secondNumbers, "XXX"));
+    p->find->setEditText("XXX");
+    p->replace->setEditText("section-");
+    p->replace->lineEdit()->setCursorPosition(8);
+    QTimer::singleShot(0, &w, [] {
+        auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        if (!dialog)
+            return;
+        dialog->findChild<QSpinBox *>("counterWidth")->setValue(3);
+        dialog->accept();
+    });
+    p->insertCounter->click();
+    CHECK_SEARCH(wait([&] { return !p->running; }));
+    CHECK_SEARCH(p->replace->currentText() == "section-${counter}" && !p->one->isEnabled());
+    CHECK_SEARCH(p->model.rowCount() == 4 && p->model.result.hits.back().replacement == "section-004");
+    confirm(true);
+    CHECK_SEARCH(numbers->text() == "section-001 and section-002\r\nline section-003" &&
+                 secondNumbers->text() == "section-004");
+    p->reverse->click();
+    CHECK_SEARCH(numbers->text() == initial && secondNumbers->text() == "XXX");
+    ws.setCurrentIndex(ws.indexOf(numbers));
+    p->scope->setCurrentIndex(1);
+    auto *recording = w.findChild<QAction *>("recordMacro");
+    auto *play = w.findChild<QAction *>("playMacro");
+    CHECK_SEARCH(recording && play);
+    recording->trigger();
+    CHECK_SEARCH(find());
+    confirm(true);
+    recording->trigger();
+    CHECK_SEARCH(play->isEnabled());
+    const auto expected = numbers->text();
+    numbers->undo();
+    CHECK_SEARCH(numbers->text() == initial);
+    play->trigger();
+    CHECK_SEARCH(numbers->text() == expected && expected.startsWith("section-001"));
+    numbers->undo();
+    auto *e = w.editor();
+    e->send(SCI_SETSEL, 1, 1);
+    w.findChild<QAction *>("addCaretBelow")->trigger();
+    CHECK_SEARCH(e->send(SCI_GETSELECTIONS) == 2);
+    e->send(SCI_SETSEL, 1, 1);
+    w.selectOccurrences(false);
+    CHECK_SEARCH(e->selectedLine() == "XXX");
+    w.selectOccurrences(false);
+    CHECK_SEARCH(e->send(SCI_GETSELECTIONS) == 2);
+    w.selectOccurrences(true);
+    CHECK_SEARCH(e->send(SCI_GETSELECTIONS) == 3);
+    CHECK_SEARCH(insertColumn(e, {"", true, 9, -2, 2}).isEmpty());
+    CHECK_SEARCH(numbers->text() == "09 and 07\r\nline 05");
+    numbers->undo();
+    CHECK_SEARCH(numbers->text() == initial);
+    p->find->setEditText("(?<= )XXX");
+    p->mode->setCurrentIndex(2);
+    p->replace->setEditText("y");
+    e->send(SCI_SETSEL, 0, 0);
+    p->navigate(SearchPanel::Intent::Next);
+    CHECK_SEARCH(wait([&] { return !p->running; }) && e->send(SCI_GETSELECTIONSTART) == 8);
+    p->one->click();
+    CHECK_SEARCH(numbers->text() == "XXX and y\r\nline XXX");
+    numbers->undo();
+    CHECK_SEARCH(find() && p->model.rowCount() == 2);
+    p->selectHits();
+    CHECK_SEARCH(e->send(SCI_GETSELECTIONS) == 2);
+    QKeyEvent typed(QEvent::KeyPress, Qt::Key_Q, Qt::NoModifier, "q");
+    QApplication::sendEvent(e, &typed);
+    CHECK_SEARCH(numbers->text() == "XXX and q\r\nline q");
+    numbers->undo();
+    CHECK_SEARCH(numbers->text() == initial);
+    p->scope->setCurrentIndex(0);
+    p->mode->setCurrentIndex(0);
     const QByteArray dense = QByteArray("bulkTest\tvalue\r\n").repeated(2000);
     for (int i = 0; i < 12; ++i)
         CHECK_SEARCH(append(ws.newDocument(), dense));
@@ -768,6 +1237,18 @@ int jupiteredit::ui::MainWindow::checkSearch()
     CHECK_SEARCH(ws.current()->text() == dense);
     std::fprintf(stderr, "24,000 matches across 12 tabs: preview %lld ms, replace %lld ms, undo %lld ms\n",
                  previewMs, replaceMs, timer.elapsed());
+    p->replace->setEditText("${counter}");
+    timer.restart();
+    CHECK_SEARCH(find() && p->model.rowCount() == 24000);
+    CHECK_SEARCH(p->model.result.hits.last().replacement == "24000");
+    auto numberedMs = timer.restart();
+    confirm(true);
+    CHECK_SEARCH(ws.current()->text().startsWith("22001\tvalue"));
+    auto appliedMs = timer.restart();
+    p->reverse->click();
+    CHECK_SEARCH(ws.current()->text() == dense);
+    std::fprintf(stderr, "24,000 counters: preview %lld ms, replace %lld ms, undo %lld ms\n", numberedMs, appliedMs,
+                 timer.elapsed());
     CHECK_SEARCH(wait([&] { return !w.session_->writing(); }));
     return 0;
 }

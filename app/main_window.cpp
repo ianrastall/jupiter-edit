@@ -6,7 +6,6 @@
 
 #include <jupiter/document_tabs.hpp>
 #include <jupiter/document_view_model.hpp>
-#include <jupiter/find_bar.hpp>
 #include <jupiter/source_editor.hpp>
 #include <jupiter/workspace_view_model.hpp>
 
@@ -106,9 +105,7 @@ jupiteredit::ui::MainWindow::MainWindow(MainViewModel& viewModel, QWidget* paren
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
     tabs_ = new jupiter::DocumentTabs(&workspace, central);
-    findBar_ = new jupiter::FindBar(central);
     layout->addWidget(tabs_, 1);
-    layout->addWidget(findBar_);
     setCentralWidget(central);
 
     const auto watchDocument = [this](DocumentViewModel* document) {
@@ -140,7 +137,6 @@ jupiteredit::ui::MainWindow::MainWindow(MainViewModel& viewModel, QWidget* paren
             openFile(file);
         }
     });
-    connect(findBar_, &jupiter::FindBar::message, &viewModel_, &MainViewModel::setStatus);
 
     buildMenus();
     buildStatusBar();
@@ -150,16 +146,14 @@ jupiteredit::ui::MainWindow::MainWindow(MainViewModel& viewModel, QWidget* paren
         [](int level) { QSettings().setValue(QStringLiteral("view/zoom"), level); });
     bindCurrent(tabs_->currentEditor());
 
-    // Escape closes the find bar from the editor too; otherwise the editor gets it.
+    // Escape dismisses search first, then returns to ordinary editor behavior.
     auto* escape = new QShortcut(QKeySequence(Qt::Key_Escape), this);
     connect(escape, &QShortcut::activated, this, [this] {
-        if (auto* dock=findChild<QDockWidget*>("workspaceSearch"); dock && dock->isAncestorOf(QApplication::focusWidget())) {
+        if (auto* dock=findChild<QDockWidget*>("workspaceSearch"); dock && dock->isVisible()) {
             dock->hide();
             if(editor())editor()->setFocus();
         } else if (documentDock_ && documentDock_->isAncestorOf(QApplication::focusWidget())) {
             if(editor())editor()->setFocus();
-        } else if (findBar_->isVisible()) {
-            findBar_->close();
         } else if (SourceEditor* target = editor()) {
             QKeyEvent press(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
             QApplication::sendEvent(target, &press);
@@ -255,14 +249,8 @@ void jupiteredit::ui::MainWindow::buildMenus()
     QAction* selectAll = edit->addAction(tr("Select &all"), QKeySequence::SelectAll, this,
         [this] { if (SourceEditor* e = editor()) e->selectAll(); });
     edit->addSeparator();
-    QAction* find = edit->addAction(titania::fluentIcon(titania::glyph::search), tr("&Find…"));
-    find->setShortcut(QKeySequence::Find);
-    connect(find, &QAction::triggered, findBar_, &jupiter::FindBar::showFind);
-    edit->addAction(tr("R&eplace…"), QKeySequence::Replace, findBar_, &jupiter::FindBar::showReplace);
     buildSearch(edit);
     edit->addAction(tr("Find in files…"),QKeySequence("Ctrl+Shift+F"),this,&MainWindow::findFiles);
-    edit->addAction(tr("Find &next"), QKeySequence::FindNext, findBar_, &jupiter::FindBar::findNext);
-    edit->addAction(tr("Find pre&vious"), QKeySequence::FindPrevious, findBar_, &jupiter::FindBar::findPrevious);
     edit->addSeparator();
     edit->addAction(tr("&Go to line…"), QKeySequence(Qt::CTRL | Qt::Key_G), this, &MainWindow::goToLine);
     QMenu* endings = edit->addMenu(tr("Convert line &endings"));
@@ -403,7 +391,6 @@ void jupiteredit::ui::MainWindow::bindCurrent(SourceEditor* editor)
         disconnect(c);
     }
     currentConnections_.clear();
-    findBar_->setEditor(editor);
     if (editor == nullptr || editor->document() == nullptr) {
         return;
     }
@@ -756,13 +743,17 @@ bool jupiteredit::ui::MainWindow::smokeTest()
     if(editor()->editorText()!="One\r\nTwo")return false;
     current().undo();
     if(!editor()->editorText().isEmpty())return false;
-    findBar_->showFind();
-    const bool findShown = findBar_->isVisible();
-    findBar_->close();
+    auto* searchDock = findChild<QDockWidget*>("workspaceSearch");
+    auto* find = findChild<QAction*>("findCurrent");
+    if (!searchDock || !find)
+        return false;
+    find->trigger();
+    const bool findShown = searchDock->isVisible();
+    searchDock->hide();
     showSettings();
     const bool settingsShown = settings_ && settings_->isVisible()
         && settings_->windowTitle() == QStringLiteral("Settings - %1").arg(titania::identity().name);
     settings_->close();
-    return findShown && !findBar_->isVisible() && settingsShown
+    return findShown && !searchDock->isVisible() && settingsShown
         && windowTitle() == QStringLiteral("Untitled - Jupiter");
 }

@@ -2,7 +2,9 @@
 
 Jupiter is a Windows text editor built with Titania. Open several documents in tabs, use regular expressions to find and replace text, choose file encodings and line endings, and reload files changed by other programs.
 
-**0.9.0** adds keyboard macros. Press **Ctrl+Shift+R** to start and stop, then **Ctrl+Alt+R** to replay. Use **Macro → Save recording** to name a macro and give it a shortcut. Repeat a macro across lines and undo the whole run with **Ctrl+Z**. **Macro → Keyboard shortcuts** customizes menu commands. **Alt+C** inserts text or a number sequence down a column.
+**1.0.0** adds sequential replacement. Press **Ctrl+H**, find XXX, click **Insert counter** and set the starting number, increment, width and format. Preview and replace in a selection, one tab or all open tabs. **Ctrl+J** adds the next occurrence to the selection and **Ctrl+Alt+J** selects them all. Macros can now include current-tab searches and replacements.
+
+To record a keyboard macro, press **Ctrl+Shift+R** to start and stop, then **Ctrl+Alt+R** to replay. Use **Macro → Save recording** to name a macro and give it a shortcut. Repeat a macro across lines and undo the whole run with **Ctrl+Z**. **Macro → Keyboard shortcuts** customizes menu commands. **Alt+C** inserts text or a number sequence down a column.
 
 For side-by-side editing, use **View → Side by side**. Open two tabs and press **Ctrl+\**. Pick a document above either pane, resize the split and switch sides with **F6**. **Ctrl+Alt+O** opens a folder, **Ctrl+Shift+J** searches the document outline, and **Alt+Left** and **Alt+Right** revisit previous locations.
 

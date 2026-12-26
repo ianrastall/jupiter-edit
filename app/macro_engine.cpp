@@ -2,6 +2,10 @@
 #include <jupiter/source_editor.hpp>
 #include <jupiter/document_view_model.hpp>
 #include <QCoreApplication>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QtConcurrentRun>
+#include <QThread>
 #include <QElapsedTimer>
 #include <QPointer>
 #include <QProgressDialog>
@@ -9,6 +13,110 @@
 
 namespace jupiteredit::ui
 {
+// These IDs are below the Scintilla message range. They are handled here,
+// never passed to the widget. Serialize queries, never matched document text.
+static bool searchCommand(unsigned id)
+{
+    return id >= unsigned(SearchOperation::Next) && id <= unsigned(SearchOperation::ReplaceAll);
+}
+MacroStep searchStep(SearchOperation operation, const search::Query &query, bool selection)
+{
+    const auto &c = query.counter;
+    const bool findOnly = operation == SearchOperation::Next || operation == SearchOperation::Previous;
+    const QJsonObject data{{"find", query.find},      {"replace", findOnly ? QString{} : query.replace},
+                           {"mode", int(query.mode)}, {"case", query.matchCase},
+                           {"word", query.wholeWord}, {"selection", selection},
+                           {"start", c.start},        {"step", c.step},
+                           {"repeat", c.repeat},      {"width", c.width},
+                           {"base", c.base},          {"spaces", c.spaces},
+                           {"restart", c.restart}};
+    return {unsigned(operation), QJsonDocument(data).toJson(QJsonDocument::Compact)};
+}
+
+static QString replaySearch(ScintillaEditBase &scratch, const MacroStep &step, QProgressDialog &progress)
+{
+    using namespace search;
+    const auto obj = QJsonDocument::fromJson(step.text).object();
+    const auto op = SearchOperation(step.command);
+    const auto value = [&](const char *n) { return obj[n].toInt(); };
+    const Query query{obj["find"].toString(),
+                      obj["replace"].toString(),
+                      Mode(value("mode")),
+                      obj["case"].toBool(),
+                      obj["word"].toBool(),
+                      {value("start"), value("step"), value("repeat"), value("width"), value("base"),
+                       obj["spaces"].toBool(), obj["restart"].toBool()}};
+    if (query.find.isEmpty() || !query.counter.valid() || query.mode < Mode::Literal || query.mode > Mode::Regex)
+        return "Invalid recorded search. Record the macro again.";
+    const auto start = scratch.send(SCI_GETSELECTIONSTART), end = scratch.send(SCI_GETSELECTIONEND);
+    const auto length = scratch.send(SCI_GETLENGTH);
+    Input input{QByteArray(reinterpret_cast<const char *>(scratch.send(SCI_GETCHARACTERPOINTER)), length)};
+    if (obj["selection"].toBool())
+    {
+        if (start == end)
+            return "Select a range before running this macro.";
+        input.start = start;
+        input.end = end;
+    }
+    auto cancel = std::make_shared<std::atomic_bool>(false);
+    auto job =
+        QtConcurrent::run([input = std::move(input), query, cancel] { return scan({input}, query, *cancel); });
+    QElapsedTimer clock;
+    clock.start();
+    while (!job.isFinished())
+    {
+        if (clock.elapsed() >= 80)
+        {
+            if (!progress.isVisible())
+                progress.show();
+            QCoreApplication::processEvents();
+            if (progress.wasCanceled())
+            {
+                cancel->store(true);
+                return "Macro cancelled.";
+            }
+        }
+        QThread::msleep(1);
+    }
+    auto result = job.takeResult();
+    if (!result.error.isEmpty())
+        return result.error;
+    if (result.truncated)
+        return "Recorded search exceeded 100,000 matches. Narrow the search.";
+    if (result.hits.isEmpty() && op != SearchOperation::ReplaceAll)
+        return "Recorded search found no matches. No edits applied.";
+    auto apply = [&](size_t at, size_t count, const std::string &text) {
+        scratch.send(SCI_SETTARGETRANGE, at, at + count);
+        scratch.sends(SCI_REPLACETARGET, text.size(), text.data());
+        scratch.send(SCI_GOTOPOS, at + text.size());
+    };
+    if (op == SearchOperation::ReplaceAll)
+    {
+        for (const auto &edit : result.edits.first())
+            apply(edit.start, edit.removed, edit.inserted);
+        return {};
+    }
+    const bool previous = op == SearchOperation::Previous;
+    const auto &hits = result.hits;
+    const Hit *chosen = previous ? &hits.back() : &hits.front();
+    for (qsizetype i = 0; i < hits.size(); ++i)
+    {
+        const auto &hit = hits[previous ? hits.size() - 1 - i : i];
+        if (previous ? hit.start + hit.length <= start
+                     : (hit.start >= end || (op == SearchOperation::ReplaceNext && hit.start == start &&
+                                             hit.start + hit.length == end)))
+        {
+            chosen = &hit;
+            break;
+        }
+    }
+    if (op == SearchOperation::ReplaceNext)
+        apply(chosen->start, chosen->length, chosen->replacement.toStdString());
+    else
+        scratch.send(SCI_SETSEL, chosen->start, chosen->start + chosen->length);
+    return {};
+}
+
 // Only parameterless, relative editor commands and owned replacement text.
 // Never persist Scintilla pointers, window commands or document offsets.
 bool recordable(unsigned command)
@@ -84,7 +192,7 @@ bool recordable(unsigned command)
                                         SCI_CUTALLOWLINE,
                                         SCI_MOVESELECTEDLINESUP,
                                         SCI_MOVESELECTEDLINESDOWN};
-    return std::ranges::find(allowed, command) != std::end(allowed);
+    return searchCommand(command) || std::ranges::find(allowed, command) != std::end(allowed);
 }
 
 // Replay in a private editor. Capture its incremental byte edits in execution
@@ -143,7 +251,13 @@ QString replay(jupiter::SourceEditor *editor, const Recording &steps, int count,
         {
             if (++commands > 250000 || volume > 32 * 1024 * 1024 || edits.size() > 100000)
                 return "Macro too large. Run fewer repetitions at a time.";
-            if (step.command == SCI_REPLACESEL)
+            if (searchCommand(step.command))
+            {
+                auto error = replaySearch(scratch, step, progress);
+                if (!error.isEmpty())
+                    return error;
+            }
+            else if (step.command == SCI_REPLACESEL)
                 scratch.sends(SCI_REPLACESEL, 0, step.text.constData());
             else
                 scratch.send(step.command);

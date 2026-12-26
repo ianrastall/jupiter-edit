@@ -1,5 +1,17 @@
 # Handoff
 
+## Jupiter 1.0.0 · December 2026
+
+Installed over 0.9.0. Ctrl+H opens the shared panel on the current tab. Ctrl+Shift+H opens it on all tabs. Use Insert counter to preview and replace placeholders in match order. Changing the tab order invalidates a continuous sequence. The [quick guide](docs/quick-guide.md) covers formatting, regex groups, multiple carets and recording searches. Ctrl+J adds an occurrence and Ctrl+Alt+J selects them all.
+
+Replace next works on ordinary current-tab queries. Counters require Replace all. Each match receives one value even when the replacement repeats the placeholder. Multi-selection commands cap the number of selections at 5,000. Search previews stop at 100,000 matches and incomplete batches cannot apply. Search macros run in one document. Selections can scope a recorded Replace all. All-tabs actions remain outside the recording.
+
+All ten CTest checks passed in Debug and Release. Tests cover the counter dialog, reordering tabs, continuous and independent sequences, zero-width regex matches, a long Unicode line, mixed endings, a byte-checked UTF-16LE save, typing at multiple selections, recorded searches after restart, and grouped undo. The interrupted-session test discards a window without the final save and verifies the restored checkpoint. It simulates interruption without killing an editor process.
+
+For 24,000 matches in 12 tabs the final Release run took 58 ms for numbered preview on one worker, 10 ms to apply on the GUI thread and 4 ms for batch undo. The same run measured ordinary replacement at 39, 8 and 4 ms respectively. A six-step macro repeated over 1,000 rows took 35 ms with 2 ms for undo. Splitting two 2,000-line documents took 6 ms.
+
+The in-place upgrade verified the executable against the tested build, Start identity and target, registered uninstaller version, all 34 tool pages and CLI version 1.0.0. Start shortcut checks passed in 430 ms for smoke, 1,324 ms for tools, 9,056 ms for sessions, 1,842 ms for search, 2,568 ms for panes and 1,085 ms for macros. The temporary clean-install test skips an existing installation.
+
 ## Jupiter 0.9.0 · December 2026
 
 Installed over 0.8.0. Use Ctrl+Shift+R to start and stop recording, Ctrl+Alt+R to replay, and Macro → Save recording to name a macro and bind a shortcut. The Macro menu also manages saved macros and command shortcuts. Alt+C opens the column editor. The [quick guide](docs/quick-guide.md) includes a worked example.

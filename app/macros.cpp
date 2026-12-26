@@ -575,9 +575,11 @@ class Macros final : public QObject
             else
                 stop();
         });
+        record->setObjectName("recordMacro");
         record->setCheckable(true);
         record->setAutoRepeat(false);
         play = menu->addAction("Play last recording", QKeySequence("Ctrl+Alt+R"), this, [this] { run(last); });
+        play->setObjectName("playMacro");
         play->setAutoRepeat(false);
         save = menu->addAction("Save recording…", this, [this] { editMacro(true); });
         repeat = menu->addAction("Run multiple times…", this, [this] { multiple(); });
@@ -608,6 +610,21 @@ class Macros final : public QObject
         refresh();
     }
 };
+void MainWindow::recordSearch(SearchOperation operation, const search::Query &query, bool selection)
+{
+    auto *m = macros_;
+    if (!m || !m->source || m->source != editor())
+        return;
+    const auto step = searchStep(operation, query, selection);
+    m->recordedBytes += step.text.size();
+    if (m->buffer.size() >= 10000 || m->recordedBytes > 1024 * 1024)
+    {
+        m->stop(true);
+        m->status("Recording exceeded 10,000 steps or 1 MB and was discarded.");
+        return;
+    }
+    m->buffer.append(step);
+}
 void MainWindow::buildMacros(QMenu *edit)
 {
     macros_ = new Macros(this, edit);
@@ -784,6 +801,11 @@ int jupiteredit::ui::MainWindow::checkMacros()
         m->keys->trigger();
         CHECK_MACRO(remapped && wait([&] { return !m->writing; }) &&
                     m->column->shortcut() == QKeySequence("Ctrl+Shift+8"));
+        auto next = m->library;
+        search::Query renumber{"(ID)=X", "$1=${counter}", search::Mode::Regex, true, false, {8, 2, 1, 2}};
+        next.saved.append(SavedMacro{"Renumber", {}, {searchStep(SearchOperation::ReplaceAll, renumber, false)}});
+        m->commit(next);
+        CHECK_MACRO(wait([&] { return !m->writing; }));
         w.close();
         CHECK_MACRO(wait([&] { return !w.isVisible(); }));
     }
@@ -792,9 +814,23 @@ int jupiteredit::ui::MainWindow::checkMacros()
         MainWindow w(vm);
         CHECK_MACRO(start(w));
         auto *m = w.macros_;
-        CHECK_MACRO(m->savedActions.size() == 1 && m->savedActions[0]->shortcut() == binding);
+        CHECK_MACRO(m->savedActions.size() == 2 && m->savedActions[0]->shortcut() == binding);
         CHECK_MACRO(m->column->shortcut() == QKeySequence("Ctrl+Shift+8"));
         auto *e = w.editor();
+        CHECK_MACRO(seed(e, "ID=X ID=X"));
+        m->savedActions[1]->trigger();
+        CHECK_MACRO(e->editorText() == "ID=08 ID=10");
+        e->undo();
+        CHECK_MACRO(e->editorText() == "ID=X ID=X");
+        e->send(SCI_SETSEL, 0, 0);
+        m->run({searchStep(SearchOperation::Next, {"X"}, false),
+                {SCI_REPLACESEL, "q"},
+                searchStep(SearchOperation::ReplaceNext, {"X", "2"}, false)});
+        CHECK_MACRO(e->editorText() == "ID=q ID=2");
+        e->undo();
+        CHECK_MACRO(e->editorText() == "ID=X ID=X");
+        m->run({{SCI_REPLACESEL, "!"}, searchStep(SearchOperation::Next, {"absent"}, false)});
+        CHECK_MACRO(e->editorText() == "ID=X ID=X");
         CHECK_MACRO(seed(e, "one\ntwo\nthree"));
         e->setFocus();
         if (QGuiApplication::platformName() == "offscreen")

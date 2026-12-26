@@ -52,7 +52,10 @@ bool append(jupiter::DocumentViewModel *doc, const QByteArray &bytes)
     do                                                                                                             \
     {                                                                                                              \
         if (!(condition))                                                                                          \
+        {                                                                                                          \
+            std::fprintf(stderr, "Session check failed at %d: %s\n", __LINE__, #condition);                        \
             return __LINE__;                                                                                       \
+        }                                                                                                          \
     } while (false)
 int MainWindow::checkSession()
 {
@@ -88,6 +91,47 @@ int MainWindow::checkSession()
         std::fprintf(stderr, "Close %d tabs in %lld ms\n", window.tabs_->count(), clock.elapsed());
         return ok;
     };
+    // Simulate losing the process after a completed checkpoint. Do not run
+    // the normal close handler or let it write the post-checkpoint edit.
+    const auto interrupted = temp.filePath("interrupted");
+    const QByteArray baseline = "🌒 é\r\nΚαλημέρα\n末尾\r";
+    {
+        MainViewModel vm;
+        MainWindow w(vm);
+        VERIFY_SESSION(start(w, interrupted));
+        VERIFY_SESSION(append(&w.current(), baseline));
+        w.session_->checkpoint();
+        VERIFY_SESSION(
+            waitFor([&] { return !w.session_->writing() && QFile::exists(interrupted + "/tabs.session"); }));
+        VERIFY_SESSION(append(&w.current(), "pending"));
+    }
+    {
+        MainViewModel vm;
+        MainWindow w(vm);
+        VERIFY_SESSION(start(w, interrupted));
+        VERIFY_SESSION(w.current().text() == baseline && w.editor()->editorText() == baseline);
+        const auto path = temp.filePath("mixed-utf16.txt");
+        using Encoding = jupiter::core::Encoding;
+        w.current().saveAs(path, Encoding::Utf16Le);
+        VERIFY_SESSION(waitFor([&] { return !w.current().isBusy(); }));
+        VERIFY_SESSION(!w.current().isDirty() && w.current().encoding() == Encoding::Utf16Le);
+        auto *other = vm.workspace().newDocument();
+        const auto copy = temp.filePath("mixed-copy.txt");
+        QFile source(path);
+        VERIFY_SESSION(source.open(QIODevice::ReadOnly));
+        const auto originalBytes = source.readAll();
+        VERIFY_SESSION(originalBytes.startsWith("\xff\xfe") && put(copy, originalBytes));
+        other->open(copy);
+        VERIFY_SESSION(waitFor([&] { return !other->isBusy(); }));
+        VERIFY_SESSION(other->encoding() == Encoding::Utf16Le && other->text() == baseline);
+        VERIFY_SESSION(append(other, "1"));
+        other->save();
+        VERIFY_SESSION(waitFor([&] { return !other->isBusy(); }));
+        QFile saved(copy);
+        VERIFY_SESSION(saved.open(QIODevice::ReadOnly));
+        VERIFY_SESSION(saved.readAll() == originalBytes + QByteArray("1\0", 2));
+        VERIFY_SESSION(exitWindow(w));
+    }
     QList<QByteArray> expected;
     QStringList labels;
     {

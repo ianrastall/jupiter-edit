@@ -21,7 +21,6 @@ class QToolButton;
 namespace jupiter {
 class DocumentTabs;
 class DocumentViewModel;
-class FindBar;
 class SourceEditor;
 }
 
@@ -31,10 +30,12 @@ class SettingsWindow;
 
 namespace jupiteredit {
 class MainViewModel;
+namespace search { struct Query; }
 }
 
 namespace jupiteredit::ui {
 
+enum class SearchOperation;
 class SearchPanel;
 class EditorPanes;
 class Navigation;
@@ -71,6 +72,8 @@ private:
     void configureEditor(jupiter::SourceEditor* editor);
     void findFiles();
     void buildSearch(QMenu* edit);
+    void recordSearch(SearchOperation operation, const search::Query &query, bool selection);
+    void selectOccurrences(bool all);
     void bookmarkCommand(int command);
     SearchPanel* search_ = nullptr;
     friend class SearchPanel;
@@ -138,7 +141,6 @@ private:
     Utilities* utilities_ = nullptr;
     MainViewModel& viewModel_;
     jupiter::DocumentTabs* tabs_ = nullptr;
-    jupiter::FindBar* findBar_ = nullptr;
     QLabel* status_ = nullptr;
     QLabel* caret_ = nullptr;
     QToolButton* encoding_ = nullptr;

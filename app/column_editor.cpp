@@ -11,6 +11,7 @@
 #include <QPointer>
 #include <QPushButton>
 #include <QSpinBox>
+#include <algorithm>
 
 namespace jupiteredit::ui
 {
@@ -21,7 +22,29 @@ QString insertColumn(jupiter::SourceEditor *editor, const ColumnInput &input)
     auto &e = *editor;
     const bool rectangle = e.send(SCI_SELECTIONISRECTANGLE);
     if (!rectangle && e.send(SCI_GETSELECTIONS) > 1)
-        return "Use one selection or draw a rectangle with Alt and the mouse.";
+    {
+        std::vector<jupiter::core::Edit> replacements;
+        for (int i = 0; i < e.send(SCI_GETSELECTIONS); ++i)
+        {
+            const auto start = e.send(SCI_GETSELECTIONNSTART, i);
+            replacements.push_back({size_t(start), size_t(e.send(SCI_GETSELECTIONNEND, i) - start), {}});
+        }
+        std::ranges::sort(replacements, {}, &jupiter::core::Edit::start);
+        const search::Counter counter{input.initial, input.increment, 1, input.digits};
+        size_t total = 0;
+        for (qsizetype i = 0; i < qsizetype(replacements.size()); ++i)
+        {
+            auto &edit = replacements[i];
+            edit.inserted = (input.number ? counter.format(i) : input.text).toStdString();
+            total += edit.inserted.size();
+            if (total > 32 * 1024 * 1024)
+                return "Select fewer matches or enter a shorter value.";
+        }
+        std::ranges::reverse(replacements);
+        e.document()->breakTyping();
+        return e.document()->applyExternalEdits(replacements) ? QString{}
+                                                              : QString("Could not edit the selections.");
+    }
     const auto anchor = e.send(rectangle ? SCI_GETRECTANGULARSELECTIONANCHOR : SCI_GETSELECTIONSTART);
     const auto caret = e.send(rectangle ? SCI_GETRECTANGULARSELECTIONCARET : SCI_GETSELECTIONEND);
     auto first = e.send(SCI_LINEFROMPOSITION, anchor);
@@ -61,8 +84,7 @@ QString insertColumn(jupiter::SourceEditor *editor, const ColumnInput &input)
         auto value = input.text;
         if (input.number)
         {
-            const qint64 n = input.initial + (line - first) * qint64(input.increment);
-            value = QString("%1").arg(n, input.digits, 10, QChar('0'));
+            value = search::Counter{input.initial, input.increment, 1, input.digits}.format(line - first);
         }
         total += left - startCol + suffix + value.toUtf8().size();
         if (total > 32 * 1024 * 1024)
@@ -90,7 +112,9 @@ void columnDialog(jupiter::SourceEditor *editor)
     form.setContentsMargins(24, 24, 24, 24);
     form.setSpacing(8);
     const bool rectangle = editor->send(SCI_SELECTIONISRECTANGLE);
-    form.addRow(new QLabel(rectangle ? "Replace the selected rectangle."
+    const bool multiple = !rectangle && editor->send(SCI_GETSELECTIONS) > 1;
+    form.addRow(new QLabel(multiple    ? "Replace each selection in document order."
+                           : rectangle ? "Replace the selected rectangle."
                            : editor->send(SCI_GETSELECTIONEMPTY)
                                ? "Insert at this column from the current line to the end."
                                : "Insert at the starting column of the selected lines."));
@@ -111,7 +135,7 @@ void columnDialog(jupiter::SourceEditor *editor)
     form.addRow("Increment", &increment);
     form.addRow("Minimum digits", &digits);
     QDialogButtonBox buttons(QDialogButtonBox::Cancel);
-    auto *apply = buttons.addButton(rectangle ? "Replace" : "Insert", QDialogButtonBox::AcceptRole);
+    auto *apply = buttons.addButton((rectangle || multiple) ? "Replace" : "Insert", QDialogButtonBox::AcceptRole);
     auto update = [&] {
         const bool number = mode.currentIndex() == 1;
         form.setRowVisible(&text, !number);

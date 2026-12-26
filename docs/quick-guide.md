@@ -1,6 +1,37 @@
-# Jupiter 0.9.0
+# Jupiter 1.0.0
 
 Open **Jupiter** from Start. Try the following with a spare tab before working on a real file.
+
+## Number each match
+
+You can number placeholders anywhere, including several on one line. Try this in a spare tab.
+
+~~~text
+Introduction [XXX] and notes [XXX]
+Background [XXX]
+~~~
+
+1. Press **Ctrl+H** for the current tab or **Ctrl+Shift+H** for all open tabs. Choose **Literal** and enter `XXX` in **Find**.
+2. Clear **Replace with**. Type `section-` and click **Insert counter**. Leave **Start at** and **Increment** at 1. Set **Minimum width** to 3 and choose **Zeros**.
+3. Choose **Insert**. The replacement field now contains `section-${counter}`. Check the three preview rows, then click **Replace all** and confirm.
+
+~~~text
+Introduction [section-001] and notes [section-002]
+Background [section-003]
+~~~
+
+Choose **Undo batch** to reverse all affected tabs together. Files stay unchanged on disk until you save. **Counter settings** changes the sequence and refreshes the preview. Use **Find all** after changing the scope or search options.
+
+- Use a negative increment to count down. A start of 10, increment of 5 and repeat count of 2 give 10, 10, 15, 15, 20. Choose decimal, hexadecimal, octal or binary. Pad short numbers with zeros or spaces.
+- Matches count from the top of each document, in tab order. Check **Restart in each tab** for independent sequences. Reordering tabs invalidates a continuous sequence. Run **Find all** again to see the new order.
+- You can type `${counter}` directly. Use it more than once in the same replacement to repeat the same number. Type `$${counter}` for the literal placeholder. The counter works in all three search modes. Use **Replace all** for counters so the applied numbers match the preview.
+- In **Regular expression** mode, find `(Chapter )\d+` and replace with `$1${counter}` to renumber chapter headings while keeping the word Chapter. Use a numbered reference for any capture named `counter`.
+
+## Edit several places together
+
+Select text and press **Ctrl+J** to add the next exact occurrence. With just a caret, the first press selects the word. **Ctrl+Alt+J** selects all exact occurrences in the active tab. To select by pattern, run **Find all** and choose **Matches → Select matches in active tab**. These commands allow up to 5,000 selections.
+
+Type to edit all selected places together, or use **Alt+C** to replace them with text or numbers in document order. **Edit → Add caret above** and **Add caret below** place an extra caret on the adjacent line. **Remove main selection** drops one selection and **Keep only main selection** returns to a single caret or range. Assign keys under **Macro → Keyboard shortcuts**.
 
 ## Record a macro and give it a shortcut
 
@@ -14,9 +45,9 @@ Try adding a semicolon to the end of each line in a list.
 
 **Macro → Manage macros** lets you rename a macro, change or clear its shortcut, or delete it. **Macro → Keyboard shortcuts** lets you search menu commands, including transformations and Text Utilities. Select a command, press a combination in the shortcut field and choose **Assign**. You can also clear the binding or restore its default. Jupiter keeps standard shortcuts such as **Ctrl+S** reserved and flags conflicts.
 
-Record with one caret or one ordinary selection. Jupiter captures keyboard edits, movement, selection and clipboard commands. Paste uses the clipboard at playback time. Mouse positioning, search dialogs, file operations and tool windows are outside a recording. Clicking in the editor or changing tabs stops recording. A macro runs in the active document. With two panes open, focus the intended pane first.
+Record with one caret or one ordinary selection. Jupiter captures keyboard edits, movement, selection and clipboard commands. Paste uses the clipboard at playback time. You can also record **Next**, **Previous**, **Replace next** and confirmed **Replace all** operations in the current tab, including regex and counter settings. A recorded **Replace all** scoped to a selection needs a selection on playback. Mouse positioning, all-tabs operations, file commands and tool windows are outside a recording. Clicking in the editor or changing tabs stops recording. A macro runs in the active document. With two panes open, focus the intended pane first.
 
-Only explicitly saved macros survive a restart. They include the text you typed, so avoid recording sensitive information. Jupiter protects the library with your Windows account and stores it separately from tab recovery.
+Only explicitly saved macros survive a restart. They include typed text and recorded search and replacement expressions, so avoid recording sensitive information. Jupiter protects the library with your Windows account and stores it separately from tab recovery.
 
 ## Edit a column
 
@@ -41,13 +72,13 @@ Each pane displays a different document. Picking the other pane’s document swa
 
 ## Search and replace across open tabs
 
-1. Press **Ctrl+Shift+H** to replace or **Ctrl+Alt+F** to find. You can also click **All tabs…** in the Ctrl+F or Ctrl+H bar.
+1. Press **Ctrl+Shift+H** to replace or **Ctrl+Alt+F** to find. **Ctrl+F** and **Ctrl+H** open the same panel scoped to the current tab. Use **F3** and **Shift+F3** to move between matches. **Replace next** changes one ordinary match in the current tab.
 2. Enter the text to find and its replacement. **All open tabs** includes pinned tabs, unsaved drafts and unsaved edits in files. Choose **Current tab** or **Selection** to narrow the search. Select one continuous range before searching a selection.
-3. Click **Find all** or press Enter. Check the proposed changes in the results panel. Brackets surround each match. Double-click a row to jump there. An empty replacement deletes matches.
+3. Click **Find all**. Enter moves to the next match in the current tab and previews other scopes. Check the proposed changes in the results panel. Brackets surround each match. Double-click a row to jump there. An empty replacement deletes matches.
 4. Click **Replace all…** and confirm. Jupiter changes the open tabs and leaves files on disk alone. If you edit, open or close a tab after the preview, run **Find all** again.
 5. Use **Undo batch** to reverse the latest batch together, before editing or closing any affected tab. You can also undo the replacement once per tab with **Ctrl+Z**. Save files when you’re happy with the result.
 
-The panel keeps recent searches and replacements for this run. **Literal** treats punctuation as ordinary text. **Extended** understands `\r\n`, `\n`, `\t`, `\0` and `\\`. **Regular expression** supports lookarounds, capture groups, `$1`, `${name}` and `\1` in replacements. Use `$$` for a literal dollar sign. To change a line break of any kind into a tab, find `\R` and replace with `\t` in Regular expression mode. The small Ctrl+F bar uses Rust regex syntax, so check the preview when transferring a pattern.
+The panel keeps recent searches and replacements for this run. **Literal** treats punctuation as ordinary text. **Extended** understands `\r\n`, `\n`, `\t`, `\0` and `\\`. **Regular expression** supports lookarounds, capture groups, `$1`, `${name}` and `\1` in replacements. Use `$$` for a literal dollar sign. To change a line break of any kind into a tab, find `\R` and replace with `\t` in Regular expression mode. All three scopes use the same regex syntax.
 
 **Matches** can copy matches, extract them to a new tab, highlight them in three colors or bookmark matching lines. Under **Edit → Bookmarks** you can copy, cut, remove, keep or invert bookmarked lines in the current tab. Highlights last for this run. Bookmarks are saved with the session.
 

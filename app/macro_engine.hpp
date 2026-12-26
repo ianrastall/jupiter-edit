@@ -1,4 +1,5 @@
 #pragma once
+#include <jupiteredit/tab_search.hpp>
 #include <QByteArray>
 #include <QList>
 #include <QString>
@@ -15,6 +16,14 @@ struct MacroStep
     QByteArray text;
 };
 using Recording = QList<MacroStep>;
+enum class SearchOperation
+{
+    Next = 1,
+    Previous,
+    ReplaceNext,
+    ReplaceAll
+};
+MacroStep searchStep(SearchOperation operation, const search::Query &query, bool selection);
 bool recordable(unsigned command);
 QString replay(jupiter::SourceEditor *editor, const Recording &steps, int count, bool throughEnd, int &runs);
 struct ColumnInput
