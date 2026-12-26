@@ -1,8 +1,8 @@
 # Installer identity. AppId and AppUserModelId were generated once and must never change:
 # they connect upgrades, the uninstaller, the Start shortcut and taskbar pins.
 $App = @{
-    AppName        = 'JupiterEdit'
-    AppExe         = 'JupiterEdit.exe'
+    AppName        = 'Jupiter'
+    AppExe         = 'Jupiter.exe'
     AppId          = '88684C6C-A435-43A5-9AE6-4FC5FD542077'
     AppUserModelId = 'Titania.JupiterEdit'
 }

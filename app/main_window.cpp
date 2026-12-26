@@ -1,4 +1,6 @@
 #include "main_window.hpp"
+#include "utilities.hpp"
+#include "editor_session.hpp"
 
 #include <jupiteredit/main_view_model.hpp>
 
@@ -22,6 +24,9 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QInputDialog>
+#include <QFutureWatcher>
+#include <QtConcurrent/QtConcurrentRun>
+#include <QDockWidget>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QMenuBar>
@@ -29,10 +34,12 @@
 #include <QMimeData>
 #include <QPushButton>
 #include <QScreen>
+#include <QRegularExpression>
 #include <QSettings>
 #include <QShortcut>
 #include <QStatusBar>
 #include <QToolButton>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include <array>
@@ -91,7 +98,7 @@ jupiteredit::ui::MainWindow::MainWindow(MainViewModel& viewModel, QWidget* paren
     setAcceptDrops(true);
     setWindowTitle(viewModel_.windowTitle());
     connect(&viewModel_, &MainViewModel::windowTitleChanged, this,
-        [this] { setWindowTitle(viewModel_.windowTitle()); });
+        [this] { updateCaption(); });
 
     jupiter::WorkspaceViewModel& workspace = viewModel_.workspace();
     auto* central = new QWidget(this);
@@ -107,12 +114,13 @@ jupiteredit::ui::MainWindow::MainWindow(MainViewModel& viewModel, QWidget* paren
     const auto watchDocument = [this](DocumentViewModel* document) {
         connect(document, &DocumentViewModel::saved, this, [this, document] {
             if (auto then = afterSave_.take(document)) {
-                then();
+                // The document may have been edited while the disk write ran.
+                whenDiscardable(document, std::move(then));
             }
         });
         connect(document, &DocumentViewModel::failed, this, [this, document](const QString& title, const QString& message) {
             afterSave_.remove(document);
-            showFailure(title, message);
+            if (!document->property("sessionOpening").toBool()) showFailure(title, message);
         });
     };
     for (int i = 0; i < workspace.count(); ++i) {
@@ -145,7 +153,12 @@ jupiteredit::ui::MainWindow::MainWindow(MainViewModel& viewModel, QWidget* paren
     // Escape closes the find bar from the editor too; otherwise the editor gets it.
     auto* escape = new QShortcut(QKeySequence(Qt::Key_Escape), this);
     connect(escape, &QShortcut::activated, this, [this] {
-        if (findBar_->isVisible()) {
+        if (auto* dock=findChild<QDockWidget*>("workspaceSearch"); dock && dock->isAncestorOf(QApplication::focusWidget())) {
+            dock->hide();
+            if(editor())editor()->setFocus();
+        } else if (documentDock_ && documentDock_->isAncestorOf(QApplication::focusWidget())) {
+            if(editor())editor()->setFocus();
+        } else if (findBar_->isVisible()) {
             findBar_->close();
         } else if (SourceEditor* target = editor()) {
             QKeyEvent press(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
@@ -173,6 +186,27 @@ void jupiteredit::ui::MainWindow::buildMenus()
     connect(open, &QAction::triggered, this, &MainWindow::open);
     recentMenu_ = file->addMenu(tr("Open &recent"));
     connect(recentMenu_, &QMenu::aboutToShow, this, &MainWindow::updateRecentMenu);
+    remember_ = file->addAction(tr("Remember tabs and unsaved changes"));
+    remember_->setCheckable(true);
+    remember_->setChecked(QSettings().value("session/remember",true).toBool());
+    connect(remember_,&QAction::triggered,this,[this](bool enabled){
+        if (!session_)return;
+        if(!enabled){
+            QMessageBox prompt(QMessageBox::Question,tr("Stop remembering tabs?"),
+                tr("Remove Jupiter’s session backup? Open documents will stay in this window. Jupiter will ask about unsaved changes when you exit."),
+                QMessageBox::Cancel,this);
+            auto* turnOff=prompt.addButton(tr("Stop remembering"),QMessageBox::DestructiveRole);
+            prompt.setDefaultButton(QMessageBox::Cancel);
+            prompt.exec();
+            if(prompt.clickedButton()!=turnOff){remember_->setChecked(true);return;}
+        }
+        session_->toggle(enabled);
+    });
+    auto* previous=file->addAction(tr("Open last saved file list"),this,[this]{
+        const auto paths=QSettings().value("session/files").toStringList();
+        for(const auto& path:paths)if(QFileInfo::exists(path))openFile(path);
+    });
+    previous->setEnabled(!QSettings().value("session/files").toStringList().isEmpty());
     QMenu* reopen = file->addMenu(tr("Reopen &with encoding"));
     fillEncodingMenu(reopen, true);
     QAction* reload = file->addAction(titania::fluentIcon(titania::glyph::refresh), tr("Re&load"));
@@ -183,12 +217,18 @@ void jupiteredit::ui::MainWindow::buildMenus()
     save->setShortcut(QKeySequence::Save);
     connect(save, &QAction::triggered, this, [this] { this->save(current()); });
     file->addAction(tr("Save &as…"), QKeySequence::SaveAs, this, [this] { saveAs(current()); });
+    file->addAction(tr("Save a copy…"),this,[this]{
+        if(copying_ || current().isBusy())return;
+        const auto path=QFileDialog::getSaveFileName(this,tr("Save a copy"),QFileInfo(current().path()).absolutePath());
+        if(!path.isEmpty())saveCopy(path);
+    });
     QMenu* saveWith = file->addMenu(tr("Save with &encoding"));
     fillEncodingMenu(saveWith, false);
-    file->addAction(tr("Save a&ll"), this, &MainWindow::saveAll);
+    file->addAction(tr("Save a&ll"), QKeySequence("Ctrl+Alt+S"), this, &MainWindow::saveAll);
     file->addSeparator();
     file->addAction(tr("&Close"), QKeySequence::Close, this,
         [this] { closeDocument(viewModel_.workspace().currentIndex()); });
+    file->addAction(tr("Close all unchanged"), this, [this]{ closeGroup(CloseGroup::Unchanged); });
     file->addAction(tr("Close all"), this, &MainWindow::closeAll);
     file->addSeparator();
     QAction* settings = file->addAction(titania::fluentIcon(titania::glyph::settings), tr("Settings"));
@@ -219,6 +259,8 @@ void jupiteredit::ui::MainWindow::buildMenus()
     find->setShortcut(QKeySequence::Find);
     connect(find, &QAction::triggered, findBar_, &jupiter::FindBar::showFind);
     edit->addAction(tr("R&eplace…"), QKeySequence::Replace, findBar_, &jupiter::FindBar::showReplace);
+    buildSearch(edit);
+    edit->addAction(tr("Find in files…"),QKeySequence("Ctrl+Shift+F"),this,&MainWindow::findFiles);
     edit->addAction(tr("Find &next"), QKeySequence::FindNext, findBar_, &jupiter::FindBar::findNext);
     edit->addAction(tr("Find pre&vious"), QKeySequence::FindPrevious, findBar_, &jupiter::FindBar::findPrevious);
     edit->addSeparator();
@@ -252,6 +294,12 @@ void jupiteredit::ui::MainWindow::buildMenus()
     fullScreen->setShortcut(QKeySequence::FullScreen);
     connect(fullScreen, &QAction::toggled, this, [this](bool full) { full ? showFullScreen() : showNormal(); });
 
+    buildTabCommands(file,view);
+    buildPanes(view);
+    buildNavigation(file,view);
+    editorMenus(edit,view);
+    utilities_ = new Utilities(this, viewModel_.workspace(), [this]{ return editor(); });
+    utilities_->menus(menuBar());
     QMenu* help = menuBar()->addMenu(tr("&Help"));
     QAction* about = help->addAction(tr("&About %1").arg(titania::identity().name));
     connect(about, &QAction::triggered, this, [this] { titania::showAbout(this); });
@@ -358,6 +406,7 @@ void jupiteredit::ui::MainWindow::bindCurrent(SourceEditor* editor)
     if (editor == nullptr || editor->document() == nullptr) {
         return;
     }
+    configureEditor(editor);
     DocumentViewModel* document = editor->document();
     undo_->setEnabled(document->canUndo());
     redo_->setEnabled(document->canRedo());
@@ -381,9 +430,12 @@ void jupiteredit::ui::MainWindow::bindCurrent(SourceEditor* editor)
     }
 }
 
-void jupiteredit::ui::MainWindow::openFile(const QString& path)
+DocumentViewModel* jupiteredit::ui::MainWindow::openFile(const QString& path)
 {
-    viewModel_.workspace().open(path);
+    auto& ws = viewModel_.workspace();
+    if (ws.indexOfPath(path) < 0 && current().isUntouched() && EditorSession::customized(&current()))
+        ws.newDocument();
+    return ws.open(path);
 }
 
 void jupiteredit::ui::MainWindow::open()
@@ -407,13 +459,42 @@ bool jupiteredit::ui::MainWindow::save(DocumentViewModel& document)
 
 bool jupiteredit::ui::MainWindow::saveAs(DocumentViewModel& document, std::optional<core::Encoding> encoding)
 {
-    const QString path = QFileDialog::getSaveFileName(this, tr("Save as"),
-        document.path().isEmpty() ? document.displayName() + QStringLiteral(".txt") : document.path());
+    QString suggested = document.path();
+    if (suggested.isEmpty()) {
+        suggested = document.property("tabTitle").toString();
+        if (suggested.isEmpty()) suggested = document.displayName();
+        suggested.replace(QRegularExpression(R"([<>:"/\\|?*\x00-\x1f])"), "_");
+        if (QFileInfo(suggested).suffix().isEmpty()) suggested += ".txt";
+    }
+    const QString path = QFileDialog::getSaveFileName(this, tr("Save as"), suggested);
     if (path.isEmpty()) {
         return false;
     }
     document.saveAs(path, encoding);
     return true;
+}
+
+void jupiteredit::ui::MainWindow::saveCopy(const QString& path)
+{
+    if(viewModel_.workspace().indexOfPath(path)>=0){
+        showFailure(tr("Save a copy"),tr("Choose a file that isn’t open in Jupiter."));
+        return;
+    }
+    copying_=true;
+    auto* watcher=new QFutureWatcher<QString>(this);
+    connect(watcher,&QFutureWatcher<QString>::finished,this,[this,watcher,path]{
+        copying_=false;
+        watcher->deleteLater();
+        const auto error=watcher->result();
+        if(!error.isEmpty())showFailure(tr("Could not save a copy"),error);
+        else viewModel_.setStatus(tr("Saved a copy of the text to %1").arg(QDir::toNativeSeparators(path)));
+    });
+    watcher->setFuture(QtConcurrent::run([text=current().text(),encoding=current().encoding(),path]{
+        auto copy=core::Document::create(text.toStdString());
+        if(!copy)return QString::fromStdString(copy.error().message);
+        auto result=copy->save(path.toUtf8().toStdString(),encoding);
+        return result ? QString() : QString::fromStdString(result.error().message);
+    }));
 }
 
 void jupiteredit::ui::MainWindow::saveWithEncoding(core::Encoding encoding)
@@ -443,7 +524,10 @@ void jupiteredit::ui::MainWindow::closeDocument(int index)
         return;
     }
     whenDiscardable(document, [this, document] {
-        viewModel_.workspace().close(viewModel_.workspace().indexOf(document));
+        const int index = viewModel_.workspace().indexOf(document);
+        if (index < 0) return;
+        if (session_) session_->rememberClosed(index);
+        viewModel_.workspace().close(index);
     });
 }
 
@@ -452,6 +536,7 @@ void jupiteredit::ui::MainWindow::closeAll()
     whenAllDiscardable([this] {
         jupiter::WorkspaceViewModel& workspace = viewModel_.workspace();
         for (int i = workspace.count() - 1; i >= 0; --i) {
+            if (session_) session_->rememberClosed(i);
             workspace.close(i);
         }
     });
@@ -483,8 +568,13 @@ void jupiteredit::ui::MainWindow::whenDiscardable(DocumentViewModel* document, s
     }
     viewModel_.workspace().setCurrentIndex(viewModel_.workspace().indexOf(document));
 
-    QMessageBox box(QMessageBox::Warning, tr("Save changes to %1?").arg(document->displayName()),
-        tr("Save changes to %1?").arg(document->displayName()), QMessageBox::NoButton, this);
+    QString name = document->displayName();
+    if (session_ && document->path().isEmpty()) {
+        name = session_->name(document);
+    }
+    const auto question = tr("Save changes to %1?").arg(name);
+    QMessageBox box(QMessageBox::Warning, question, question, QMessageBox::NoButton, this);
+    box.setTextFormat(Qt::PlainText);
     box.setInformativeText(tr("Changes you don't save are lost."));
     QPushButton* saveButton = box.addButton(tr("Save"), QMessageBox::AcceptRole);
     QPushButton* discardButton = box.addButton(tr("Don't save"), QMessageBox::DestructiveRole);
@@ -579,19 +669,60 @@ void jupiteredit::ui::MainWindow::dropEvent(QDropEvent* event)
     }
 }
 
+void jupiteredit::ui::MainWindow::startSession(const QString& folder,const QStringList& paths)
+{
+    session_=new EditorSession(this,viewModel_.workspace(),tabs_,folder,remember_->isChecked());
+    session_->status=[this](const QString& message){viewModel_.setStatus(message);};
+    session_->onError=[this](const QString& message){showFailure(tr("Session recovery"),message);};
+    session_->onClose=[this]{
+        closing_=true;
+        QMetaObject::invokeMethod(this,&QWidget::close,Qt::QueuedConnection);
+    };
+    session_->begin(paths);
+    updateCaption();
+    refreshDocuments();
+}
+
+bool jupiteredit::ui::MainWindow::activateSession(const QStringList& paths)
+{
+    if(!session_ || session_->closing() || closing_) return false;
+    session_->activate(paths);
+    return true;
+}
+
 void jupiteredit::ui::MainWindow::closeEvent(QCloseEvent* event)
 {
     if (!closing_) {
-        // Unsaved changes are asked about first; saves in progress finish before the window closes.
+        if (copying_ || (session_ && (session_->namedBusy() || session_->restoring()))) {
+            event->ignore();
+            viewModel_.setStatus(tr("Wait for the current operation to finish before closing."));
+            return;
+        }
+        if (session_ && session_->enabled()) {
+            event->ignore();
+            session_->finish();
+            return;
+        }
+        // Explicitly disabling session restore retains the traditional save prompts.
         event->ignore();
         whenAllDiscardable([this] {
+            if (session_ && session_->writing()) {session_->finish();return;}
             closing_ = true;
             // Queued: a close requested from inside closeEvent would be ignored.
             QMetaObject::invokeMethod(this, &QWidget::close, Qt::QueuedConnection);
         });
         return;
     }
+    savePaneLayout();
     QSettings settings;
+    QStringList paths;
+    const auto& workspace=viewModel_.workspace();
+    for(int i=0;i<workspace.count();++i) {
+        const auto path=workspace.document(i)->path();
+        if(!path.isEmpty())paths<<path;
+    }
+    if(remember_->isChecked())settings.setValue("session/files",paths);
+    else settings.remove("session/files");
     settings.setValue(QStringLiteral("window/geometry"), saveGeometry());
     settings.setValue(QStringLiteral("window/state"), saveState());
     if (settings_) {
@@ -600,13 +731,29 @@ void jupiteredit::ui::MainWindow::closeEvent(QCloseEvent* event)
     event->accept();
 }
 
+void jupiteredit::ui::MainWindow::checkTools()
+{
+    QTimer::singleShot(45000,this,[]{QApplication::exit(3);});
+    utilities_->checkHost([](bool ok){QApplication::exit(ok?0:2);});
+}
+
 bool jupiteredit::ui::MainWindow::smokeTest()
 {
     const auto menus = menuBar()->actions();
-    if (menus.size() != 4 || status_->text() != QStringLiteral("Ready") || tabs_->count() != 1
+    if (menus.size() != 8 || status_->text() != QStringLiteral("Ready") || tabs_->count() != 1
         || editor() == nullptr || editor()->document() != &current()) {
         return false;
     }
+    const core::Edit seed{0,0,"One\r\nTwo"};
+    if(!current().applyExternalEdits({&seed,1}))return false;
+    editor()->send(SCI_SETSEL,0,3);
+    const auto capture=jupiteredit::TextTarget::capture(&current(),editor()->selection(),3);
+    if(!capture.commit(viewModel_.workspace(),"ONE",jupiteredit::Destination::Replace).isEmpty()
+        || editor()->editorText()!="ONE\r\nTwo")return false;
+    current().undo();
+    if(editor()->editorText()!="One\r\nTwo")return false;
+    current().undo();
+    if(!editor()->editorText().isEmpty())return false;
     findBar_->showFind();
     const bool findShown = findBar_->isVisible();
     findBar_->close();
@@ -615,5 +762,5 @@ bool jupiteredit::ui::MainWindow::smokeTest()
         && settings_->windowTitle() == QStringLiteral("Settings - %1").arg(titania::identity().name);
     settings_->close();
     return findShown && !findBar_->isVisible() && settingsShown
-        && windowTitle() == QStringLiteral("Untitled - JupiterEdit");
+        && windowTitle() == QStringLiteral("Untitled - Jupiter");
 }

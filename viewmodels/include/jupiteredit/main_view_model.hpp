@@ -27,7 +27,7 @@ public:
     [[nodiscard]] QString status() const;
     // A short result for the status bar ("Opened notes.txt").
     void setStatus(const QString& status);
-    // "notes.txt - JupiterEdit" for the current document, with "*" before the name while it has
+    // "notes.txt - Jupiter" for the current document, with "*" before the name while it has
     // unsaved changes.
     [[nodiscard]] QString windowTitle() const;
 

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.28)
-project(JupiterEdit VERSION 0.3.0 LANGUAGES C CXX)
+project(Jupiter VERSION 0.8.0 LANGUAGES C CXX)
 
 # titania-ui at a pinned tag from GitHub. Set FETCHCONTENT_SOURCE_DIR_TITANIA_UI in a
 # user preset to build against a working copy instead. SOURCE_SUBDIR only populates it here, so the
@@ -13,7 +13,7 @@ FetchContent_Declare(titania_ui
 )
 FetchContent_MakeAvailable(titania_ui)
 include("${titania_ui_SOURCE_DIR}/cmake/TitaniaBuild.cmake")
-titania_configure_project()
+titania_configure_project(QT_COMPONENTS Concurrent Network)
 include(CTest)
 
 # jupiter-shared at a pinned tag: the Rust document core, the document view model and the Scintilla

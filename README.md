@@ -1,20 +1,36 @@
-# JupiterEdit
+# Jupiter
 
-Part of Titania. A text editor with the Text Utilities operations built in, for files of any size. One of the Jupiter editors (JupiterEdit, JupiterMD, JupiterHTML).
+Jupiter is a Windows text editor built with Titania. Open several documents in tabs, use regular expressions to find and replace text, choose file encodings and line endings, and reload files changed by other programs.
 
-In early development: documents in tabs, find and replace with regular expressions, a choice of encoding and line endings, and reload when a file changes on disk. See [the suite plan](https://github.com/ianrastall/jupiter-shared/blob/main/docs/plan.md).
+**0.8.0** adds side-by-side editing. Open two tabs and press **Ctrl+\**. Pick a document above either pane, resize the split and switch sides with **F6**. **Ctrl+Alt+O** opens a folder, **Ctrl+Shift+J** searches the document outline, and **Alt+Left** and **Alt+Right** revisit previous locations.
+
+[Download the latest Windows installer](https://github.com/ianrastall/jupiter-edit/releases/latest/download/JupiterSetup.exe) or read the [quick guide](docs/quick-guide.md).
+
+Jupiter has a docked search preview for all open tabs, the current tab or one selection. Use **Ctrl+Shift+H** to preview and apply replacements and **Undo batch** to reverse the last batch. The Matches menu highlights or extracts matches and bookmarks matching lines.
+
+Jupiter supports persistent draft names, pins and colors, a searchable Documents sidebar, group closes, named sessions and Save a copy. Double-click an unsaved tab to give it a name. Use **File → Close all unchanged** to clear clean tabs and keep pinned tabs and unsaved edits.
+
+Jupiter restores your open tabs and unsaved text automatically. Close the whole window to keep a session. Closing an individual tab still asks about unsaved edits.
+
+Jupiter includes automatic syntax highlighting and folding, bookmarks, folder search, 24 native transformations and the full December Text Utilities catalogue. **Ctrl+Shift+T** opens the Transform preview. **Ctrl+Shift+P** searches the 34 bundled tools and recipe workspace. See the [quick guide](docs/quick-guide.md).
+
+The specialist Markdown, HTML/CSS and PGN workspaces remain planned. Homebase supports direct PGN editing through **Window → PGN Source** (Ctrl+7).
 
 ## Install
 
-Run `JupiterEditSetup.exe` on 64-bit Windows 10 (1809 or later) or Windows 11. Setup installs for the current user without administrator rights and adds **JupiterEdit** to Start. To keep it on the taskbar, right-click the running icon and choose **Pin to taskbar**.
+Run `JupiterSetup.exe` on 64-bit Windows 10 (1809 or later) or Windows 11. Setup installs for the current user without administrator rights and adds **Jupiter** to Start. To keep it on the taskbar, right-click the running icon and choose **Pin to taskbar**.
 
-The CLI is installed beside the app:
+Setup keeps the existing `JupiterEdit` folder and installer identity for upgrades. Jupiter imports the earlier settings on first launch if its own settings are empty. The older Jupiter framework has separate applications in `Programs\Jupiter`.
+
+The tool pages require the Microsoft Edge WebView2 Runtime. Network-backed tools describe their external services. The CLI is installed beside `Jupiter.exe`. Check its version with
 
 ```powershell
-& "$env:LOCALAPPDATA\Programs\JupiterEdit\jupiteredit-cli.exe" --version
+& "$env:LOCALAPPDATA\Programs\JupiterEdit\jupiter-cli.exe" --version
 ```
 
 ## Build
+
+Start with Node 24, the [Text Utilities checkout](https://github.com/ianrastall/text-utils/tree/5e50d96f012055d632beb04c9c5f7a4661035def) at `D:/jupiter/text-utils` with npm dependencies installed, and the Microsoft.Web.WebView2 SDK 1.0.4314.35 in the local NuGet cache. To use different locations, pass `-DTEXT_UTILS_SITE=...` and `-DWEBVIEW2_ROOT=...` to CMake. The site build runs in a private staging copy. To refresh the bundle after changing the website source, run `node text-utils/pack.mjs D:/jupiter/text-utils build/text-utils` and relink the app. See [the web content exception](docs/titania-exceptions.md).
 
 The document core and editor come from [jupiter-shared](https://github.com/ianrastall/jupiter-shared), fetched at the tag pinned in `CMakeLists.txt`. To build against a working copy, add `-DFETCHCONTENT_SOURCE_DIR_JUPITER_SHARED=D:/titania/jupiter-shared` to the configure command.
 
@@ -27,4 +43,4 @@ ctest --preset windows-msvc-release
 .\installer\test.ps1
 ```
 
-`build\windows-msvc-release\bin` holds the app, the CLI, the C ABI DLL and the tests. Setup is written to `JupiterEditSetup.exe` in the repository root. See [architecture](docs/architecture.md), [handoff](HANDOFF.md) and [third-party dependencies](THIRD_PARTY.md). JupiterEdit is licensed under the [MIT License](LICENSE).
+`build\windows-msvc-release\bin` holds the app, the CLI, the C ABI DLL and the tests. Setup is written to `JupiterSetup.exe` in the repository root. See [architecture](docs/architecture.md), [handoff](HANDOFF.md) and [third-party dependencies](THIRD_PARTY.md). Jupiter is licensed under the [MIT License](LICENSE).

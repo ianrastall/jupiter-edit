@@ -8,9 +8,9 @@ int main(int argc, char* argv[])
 {
     const std::string_view command = argc > 1 ? argv[1] : "";
     if (command == "--version") {
-        std::println("jupiteredit-cli {}", jupiteredit::version());
+        std::println("jupiter-cli {}", jupiteredit::version());
         return 0;
     }
-    std::println(stderr, "Usage: jupiteredit-cli --version");
+    std::println(stderr, "Usage: jupiter-cli --version");
     return command.empty() || command == "--help" ? 0 : 2;
 }

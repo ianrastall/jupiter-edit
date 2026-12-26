@@ -1,4 +1,4 @@
 add_executable(cli main.cpp)
-set_target_properties(cli PROPERTIES OUTPUT_NAME jupiteredit-cli)
+set_target_properties(cli PROPERTIES OUTPUT_NAME jupiter-cli)
 target_link_libraries(cli PRIVATE core)
 titania_set_warnings(cli)

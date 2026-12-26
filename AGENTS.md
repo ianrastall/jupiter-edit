@@ -1,4 +1,4 @@
-# JupiterEdit
+# Jupiter
 
 - Read `D:\titania\jupiter-shared\docs\plan.md` first: the plan for the whole Jupiter editors suite. Shared document, editing and editor-widget code belongs in jupiter-shared, not here; this repository holds only its own domain code and interface.
 

@@ -1,5 +1,59 @@
 # Handoff
 
+## Jupiter 0.8.0 · December 2026
+
+Installed over 0.7.0. The public upgrade path retains the JupiterEdit installer GUID, installation directory and Start identity. Use View → Side by side or Ctrl+\. Each side shows a different tab. F6 changes focus, Single view keeps all tabs, and the divider and orientation are remembered. A folder file can open next to the current document. See the [quick guide](docs/quick-guide.md).
+
+All nine CTest checks passed in Debug and Release. The pane check exercises mouse focus, typing, undo, picker changes, linked and independent scrolling, swapping, stacking, reordering, closing and reopening, saving from a pane, folder navigation, outline and back/forward. The search check verifies both visible buffers during replacement and undo. Session manifests from 0.5 through 0.7 are accepted. The folder tree is read-only and the outline is a single-line heuristic capped at 5,000 entries.
+
+On a standalone Release run splitting two approximately 2,000-line tabs on the GUI thread took 5 ms, including event processing. For 24,000 matches in 12 documents, preview on a single worker took 33 ms, applying the batch took 8 ms and undo took 3 ms. Under concurrent Debug build load these times were 14, 55, 18 and 7 ms respectively. The 18-tab session closed in 154 ms and reopened in 429 ms.
+
+The temporary install/uninstall check skips existing installations. The in-place upgrade verified the installed binary, uninstaller version, shortcut target and AppUserModelID. The installed Start shortcut passed smoke in 440 ms, tools in 823 ms, session recovery in 7,832 ms, open-tab search in 1,206 ms and panes in 2,340 ms. The CLI reported 0.8.0. All 34 tools were present.
+
+## Jupiter 0.7.0 · December 2026
+
+Installed over 0.6.0. Use Ctrl+Shift+H, Ctrl+Alt+F or All tabs in the quick bar. Preview the replacement with Find all. Confirming edits the open buffers only. Undo batch is guarded by the recorded revisions. The dock supports a selection or the current tab, recent searches for this run, extended escapes, Qt regular expressions, colored marks, bookmarks and extracting matches. The quick bar still uses Rust regex. Folder search remains separate and read-only. See the [quick guide](docs/quick-guide.md).
+
+All eight CTest checks passed in both Debug and Release. The view-model tests passed 123 assertions across 12 cases. Search tests covered literal, Unicode, mixed line endings, capture expansion, lookbehind, zero-width results, selection scope, invalid inputs, cancellation, stale documents, rearranged and closed tabs, dense matches and the 100,000-result cutoff. The GUI test included the Ctrl+Shift+H action, quick bar handoff, pinned drafts, a saved file, cancellation, no automatic disk writes, preview invalidation, batch undo, jumping to results, highlights, bookmark operations and extraction.
+
+Release timings for 12 matching tabs of 2,000 repeated 16-byte CRLF lines each, plus five other tabs, were 33 ms for 24,000 matches, 8 ms to confirm and replace and 4 ms to undo. These times include UI event processing and exclude process startup. Dense replacements compact the edit span above 1,000 changes per tab. The installed Start shortcut passed smoke in 853 ms, the Text Utilities round trip in 807 ms, session checks in 10,227 ms and search checks in 925 ms. All 34 tools were present and the CLI reported 0.7.0.
+
+## Jupiter 0.6.0 · December 2026
+
+Installed over 0.5.0 in the existing per-user directory. Double-click an unsaved tab or use Alt+F2 to rename it. File and Tabs both offer Close all unchanged. It skips dirty, busy, pinned and externally conflicted tabs. The [quick guide](docs/quick-guide.md) covers the Documents sidebar, group closes, recent history, Save a copy, location commands and named sessions. Names of saved sessions live in QSettings. Their protected contents live separately from automatic recovery. A session opens alongside current tabs. Discarded text stays out of closed-tab history.
+
+All seven CTest checks passed in Debug and Release. The view-model tests passed 81 assertions including migration of two drafts from a protected 0.5 fixture. The GUI check exercised the rename dialog, a Unicode title containing an ampersand, a named blank tab surviving a file open, restored colors and pins, filtering, close groups, clean and changed disk files, reopening, Save As, a separate copy and merging a named snapshot with active drafts.
+
+On a standalone Release run the mixed 18-tab session closed in 174 ms and reopened in 319 ms. A close overlapping a backup took 168 ms. The three-tab test with a named draft, a pinned file and an edited file took 178 ms to close and 148 ms to reopen. Under concurrent Debug build load one 18-tab close took 1,529 ms. The installed Start shortcut passed smoke in 914 ms, tools in 802 ms and the complete session test in 8,348 ms, including the backup timer. All 34 tools were present. The CLI reported 0.6.0.
+
+## Jupiter 0.5.0 · December 2026
+
+Installed per user over 0.4.0. The Start shortcut still targets `Programs\JupiterEdit\Jupiter.exe`. Automatic tab recovery is on by default. Closing the window waits for the session to commit. Explicitly closing tabs retains the save prompts. A second launch forwards its files to the existing window. See the [quick guide](docs/quick-guide.md) and [architecture](docs/architecture.md).
+
+All seven CTest checks passed in both Debug and Release. `app.session` used a temporary settings directory and five editor windows. The test corpus included 14 unsaved Unicode notes with mixed line endings, a blank tab, two changed files and a clean file. It exercised a keypress after the timer backup, a concurrent backup at close, moving tabs, selection, bookmarks, language override, missing and changed originals, retry after a failed write, explicit tab removal and disabling recovery. The store test covered large drafts, a damaged revision, preservation of readable drafts, failed publication and cleanup.
+
+In the final Release test the 18 tabs closed in 245 ms and reopened in 401 ms. Closing with another backup in flight took 206 ms. The first design wrote each short note separately and once took 8,655 ms in the overlapping case. Packing short drafts into the protected manifest reduced disk traffic. These timings include event processing and exclude process startup. Installed Start checks took 899 ms for `--smoke-test`, 960 ms for `--check-tools` and 6,587 ms for `--check-session` including the wait for the three-second timer. The CLI reported 0.5.0 and all 34 tools were present.
+
+Prior undo history does not persist. Crash recovery reaches the last completed snapshot. The local drafts are tied to the Windows profile. Window session recovery covers editor tabs only.
+
+## Jupiter 0.4.0 · December 2026
+
+Installed per user over 0.3.1 via `JupiterSetup.exe`. [Quick guide](docs/quick-guide.md) lists the keyboard commands, limits and all 34 tools. Text Utilities source snapshot 5e50d96. The site itself is unchanged.
+
+The application uses the same Rust undo history for native and embedded operations. The TextTarget snapshot is scoped to a document and revision. WebView2 hosts packaged local pages on demand, with no native object access. The extra `--check-tools` check opens Case Converter, transfers Unicode text, sends its result to a second tab, and validates both tabs. Use the normal Windows Qt platform for it.
+
+Checks on this machine passed all six CTest checks in Debug and Release, including folder masks, Unicode replacement, stale revisions and undo. All 42 website tests passed. The browser check loaded 34 pages plus the recipe editor with outside requests blocked. It exercised representative adapters, leaving external services unverified. The installed shortcut took 404 ms for `--smoke-test` and 810 ms for the Unicode round trip in `--check-tools` on a warm system. All 264 local content files matched their build copies.
+
+Outstanding work includes unsaved-session recovery, very large file mode, full native and CLI coverage for the transformations, and more language-specific styling. The tool host requires an installed Evergreen runtime. Text Utilities 0.4.0 accepts up to 10 MB per transfer. A result that changes the line count uses the dominant newline. Search reads saved UTF-8 or BOM-marked files up to 32 MiB and shows up to 5,000 matching lines.
+
+## Jupiter 0.3.1 · December 2026
+
+Jupiter is the new name of the editor. The setup package is `JupiterSetup.exe`, the desktop executable is `Jupiter.exe` and the command line is `jupiter-cli.exe`. The installer keeps the original AppId, AppUserModelID and installation directory. The repository path and C ABI remain unchanged.
+
+This release changes the product name. The current editing features are those of 0.3.0. See `D:\titania\jupiter-shared\docs\plan.md` for the planned workspaces and the boundary with Homebase. The next text milestone is the Transform pane.
+
+Verification on this machine passed all six CTest checks in both Debug and Release. The temporary installation and uninstall passed. An in-place upgrade from 0.3.0 kept the previous window geometry and state byte for byte. The Jupiter Start shortcut launched the installed smoke test successfully, the CLI reported 0.3.1 and the uninstall entry uses Jupiter.
+
 ## 10 December 2026 · 0.3.0
 
 The everyday-editor features of phase 2, built on jupiter-shared v0.2.0 (its `HANDOFF.md` describes the shared parts).

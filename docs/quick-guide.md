@@ -1,0 +1,120 @@
+# Jupiter 0.8.0
+
+Open **Jupiter** from Start. Try the following with a spare tab before working on a real file.
+
+## Work on two documents side by side
+
+1. Open two tabs and choose **View → Side by side**, or press **Ctrl+\**. With one tab open, Jupiter adds a blank one for you.
+2. Choose a document from the list above each pane. Click in either editor to type there or press **F6** to switch panes. The selected tab and window title identify the active document. **Ctrl+S**, **Ctrl+F** and **Ctrl+Z** apply to that document.
+3. Drag the divider to resize the panes. Under **View**, use **Swap panes**, **Stack panes vertically** or **Scroll panes together**. Linked scrolling follows the displayed line number. It does not compare file contents.
+4. Click **Single view** above the document you want to keep in view, or press **Ctrl+\** again. Both tabs stay open. If you exit while split, tab recovery brings the pair back.
+
+Each pane displays a different document. Picking the other pane’s document swaps sides. **Ctrl+Shift+H** still searches every open tab, including tabs outside the split.
+
+## Open folders and navigate
+
+- **Ctrl+Alt+O** opens a folder. Double-click a file in the tree or select it and click **Open beside current tab**. Filter by part of a filename or patterns such as `*.md; *.txt`. The folder picker remembers locations. **Forget** removes a location from that list and leaves the files alone.
+- **Ctrl+Shift+J** opens the searchable document outline. Click a heading, declaration or paragraph to jump there. The outline recognizes common single-line patterns and shows up to 5,000 entries. It uses paragraph starts and occasional line numbers when it finds no headings.
+- **Alt+Left** and **Alt+Right** go back and forward through tab switches and jumps within documents. The **View** menu reopens the Folders, Documents and Document outline panels.
+
+## Search and replace across open tabs
+
+1. Press **Ctrl+Shift+H** to replace or **Ctrl+Alt+F** to find. You can also click **All tabs…** in the Ctrl+F or Ctrl+H bar.
+2. Enter the text to find and its replacement. **All open tabs** includes pinned tabs, unsaved drafts and unsaved edits in files. Choose **Current tab** or **Selection** to narrow the search. Select one continuous range before searching a selection.
+3. Click **Find all** or press Enter. Check the proposed changes in the results panel. Brackets surround each match. Double-click a row to jump there. An empty replacement deletes matches.
+4. Click **Replace all…** and confirm. Jupiter changes the open tabs and leaves files on disk alone. If you edit, open or close a tab after the preview, run **Find all** again.
+5. Use **Undo batch** to reverse the latest batch together, before editing or closing any affected tab. You can also undo the replacement once per tab with **Ctrl+Z**. Save files when you’re happy with the result.
+
+The panel keeps recent searches and replacements for this run. **Literal** treats punctuation as ordinary text. **Extended** understands `\r\n`, `\n`, `\t`, `\0` and `\\`. **Regular expression** supports lookarounds, capture groups, `$1`, `${name}` and `\1` in replacements. Use `$$` for a literal dollar sign. To change a line break of any kind into a tab, find `\R` and replace with `\t` in Regular expression mode. The small Ctrl+F bar uses Rust regex syntax, so check the preview when transferring a pattern.
+
+**Matches** can copy matches, extract them to a new tab, highlight them in three colors or bookmark matching lines. Under **Edit → Bookmarks** you can copy, cut, remove, keep or invert bookmarked lines in the current tab. Highlights last for this run. Bookmarks are saved with the session.
+
+The results panel shows up to 100,000 matches. Jupiter blocks batch actions on an incomplete preview. Narrow the scope or pattern to proceed. **Ctrl+Shift+F** still searches saved files in a folder separately.
+
+## Name and organize your tabs
+
+**Double-click an unsaved tab** or press **Alt+F2**. Enter a name such as *Chapter notes*. Jupiter keeps the name when you exit with tab recovery enabled. No file is created. Clear the name to restore the default label. When you save, Jupiter suggests the name and then shows the actual filename.
+
+**File → Close all unchanged** closes clean files and empty untouched tabs. It leaves unsaved edits, pinned tabs, files with unresolved changes on disk and busy tabs alone. If every tab qualifies, one fresh blank tab remains. Pin a named blank tab to keep it.
+
+Right-click a tab or open **Tabs** for more commands.
+
+- **Pin tab** protects it from group closes in the Tabs menu. **File → Close all** and individual closes still include pinned tabs. **Tab color** changes the label to green, yellow or pink. Pins and colors survive a restart.
+- **Find tab** (**Ctrl+Shift+O**) opens the Documents sidebar. Type part of a name or folder path, then press Enter. You can also open or hide the list with **View → Documents**.
+- **Reopen closed tab** (**Ctrl+Alt+Shift+T**) reopens a file from disk. **Recently closed** keeps up to 40 entries for the current run, including named blank tabs. Discarded text cannot be recovered this way. **Ctrl+Shift+T** still opens Transform.
+- **File location** opens a saved file’s folder or copies its name, full path or directory path. **File → Save a copy** writes the current text elsewhere without changing the tab’s save target or dirty state.
+
+## Named sessions
+
+Choose **File → Named sessions → Save session as** to keep a set of tabs, including unsaved drafts. Use **Open alongside current tabs** to bring those tabs back. An already open file keeps its current text. If the saved session also has a draft of that file, Jupiter opens the draft separately. Clean files always load from disk.
+
+Named sessions stay as you saved them until you replace or delete them. They are independent of automatic recovery. Their contents are protected by your Windows account. Their names are visible in Jupiter’s settings. **Delete saved session** leaves open tabs and original files alone.
+
+## Pick up where you left off
+
+Leave your tabs open and **close the Jupiter window** with the window’s **×**, **Alt+F4**, or **File → Exit**. When you open Jupiter again, you’ll get your untitled notes and unsaved edits back in the same order. Jupiter remembers the active tab, selection, bookmarks and language overrides. An asterisk still means the text needs saving. Use **Ctrl+S** to write a document to a file.
+
+- **Ctrl+W**, a tab’s **×**, and **File → Close all** remove tabs from the session. Jupiter asks about unsaved changes. Choosing **Don’t save** discards those changes.
+- Files with no unsaved edits reopen from disk. When the original file changes or disappears, Jupiter restores unsaved edits in a separate **Recovered** tab. Use **Save As** to choose where to keep them.
+- **File → Remember tabs and unsaved changes** is on by default. Turning it off clears the session backup, leaves your tabs open and brings back save prompts on exit. **Open last saved file list** opens only the saved paths from a previous exit.
+
+While you work, Jupiter checks for changes every three seconds and keeps local recovery copies under `%LOCALAPPDATA%\Titania\Jupiter\session`, protected by your Windows account. Closing the window waits for a final backup. A crash can lose edits since the last completed backup. Save important files separately. Previous undo history and work still inside a Text Utilities dialog do not carry over.
+
+## A quick test
+
+Paste the following into a blank document.
+
+```text
+chapter 10
+chapter 2
+chapter 2
+chapter 1
+```
+
+1. Press **Ctrl+Shift+T**, choose **Remove duplicate lines** and select **Apply**. With no selection, the operation uses the whole document.
+2. Choose **Transform → Lines and spaces → Sort lines A–Z**. The preview should put chapter 2 before chapter 10. Apply it.
+3. Press **Ctrl+Z** once to undo just the sort. Press it again to restore the duplicate.
+4. Select a single line, press **Ctrl+Shift+P**, type **case** and open **Case Converter**. Choose **New tab** to keep the source intact.
+
+## Everyday editing
+
+| Task | Command |
+| --- | --- |
+| Find, replace, go to line | Ctrl+F, Ctrl+H, Ctrl+G |
+| Find or replace across all open tabs | Ctrl+Alt+F or Ctrl+Shift+H |
+| Find in files | Ctrl+Shift+F |
+| Save all open files | Ctrl+Alt+S |
+| Duplicate selection or current line | Ctrl+D |
+| Cut or delete line | Ctrl+L or Ctrl+Shift+L |
+| Add or remove a bookmark | Ctrl+F2 or click in the bookmark margin |
+| Next or previous bookmark | F2 or Shift+F2 |
+| Fold or expand all | Alt+0 or Alt+Shift+0 |
+| Toggle word wrap | Alt+Z |
+| Previous or next tab | Ctrl+Shift+Tab or Ctrl+Tab |
+| Preview a transformation | Ctrl+Shift+T |
+| Repeat the last applied transformation | Ctrl+Alt+T |
+| Search all Text Utilities | Ctrl+Shift+P |
+
+**Language** chooses highlighting by extension. Override it for an individual tab when needed. Automatic highlighting stops at 16 million bytes to keep large documents responsive. The **View** menu shows whitespace and line endings. **Edit → Indentation** controls tabs and spaces.
+
+**Find in files** searches saved text on disk. Use a semicolon between masks, for example `*.md; *.txt`. Choose case sensitivity, regular expressions or subfolders. Double-click a result to jump to the line. The search shows up to 5,000 matching lines. It skips binary files, unsupported encodings and files larger than 32 MiB.
+
+## Transform and Text Utilities
+
+**Transform** previews 24 common operations in a native window. Line commands extend a selection to whole lines. Other operations use the exact selection. With no selection, they use the whole document. **Apply** creates one undo step. **Repeat last transformation** runs the last applied command directly. For mixed line endings, line-count changes use the document’s dominant ending.
+
+**Text Utilities** opens a working copy of your text. For tools with more than one input, choose a field and use **Send text**. For example, in **Text Diff Tool** send the original to the first field, then paste a second version into the other field. Choose a result and use **Copy**, **Insert at caret**, **New tab** or **Replace**. Replacement has a second preview. If the source changes while the tool is open, use **New tab**. Bring work back into Jupiter before closing a tool.
+
+**Transform → Recipes** opens the local Text Utilities workspace. Chain steps, preview and apply the recipe there, then use the Jupiter controls to bring the current result back. Temporary tabs in that workspace are separate from Jupiter’s file tabs.
+
+Tool transfers accept a single continuous selection or document up to 10,000,000 UTF-8 bytes. Choose a smaller range for a larger file. Embedded tools require Microsoft Edge WebView2. Most processing is local. IP lookup, archive searches, online voices, remote fonts and sitemap crawling can contact outside services. Review each tool’s notice before using it with private text.
+
+## All 34 tools
+
+**Write** includes Code Snippets & Templates, Line Operations, Lorem Ipsum Generator, Markdown Formatter, Markdown Previewer, Pretty Printer, Random Number Generator and Sequence Generator.
+
+**Convert** includes Case Converter, Curly Quoter, Hashing & Encoding Tool, HTML Entity Encoder / Decoder, HTML Tag Remover, JSON Tools, Project Gutenberg Cleaner, Regex Extractor, Syntax Highlighter, Text Effects and Text to Speech.
+
+**Inspect** includes Grateful Dead Archive Search, IP Info & System Details, Regex Tester, Text Diff Tool, Text Info and XML Sitemap Generator.
+
+**Design** includes Clock Face Generator, Color Chooser, Color Combinations Tool, CSS Gradient Generator, CSS Unit Converter, Font Awesome Chooser, Font Chooser, Google Icons Chooser and Unicode Chooser.

@@ -68,7 +68,7 @@ QString jupiteredit::MainViewModel::status() const
 QString jupiteredit::MainViewModel::windowTitle() const
 {
     const jupiter::DocumentViewModel& current = document();
-    return QStringLiteral("%1%2 - JupiterEdit")
+    return QStringLiteral("%1%2 - Jupiter")
         .arg(current.isDirty() ? QStringLiteral("*") : QString(), current.displayName());
 }
 

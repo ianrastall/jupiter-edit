@@ -13,6 +13,9 @@
 class QAction;
 class QLabel;
 class QMenu;
+class QDockWidget;
+class QLineEdit;
+class QListWidget;
 class QToolButton;
 
 namespace jupiter {
@@ -32,6 +35,11 @@ class MainViewModel;
 
 namespace jupiteredit::ui {
 
+class SearchPanel;
+class EditorPanes;
+class Navigation;
+class EditorSession;
+class Utilities;
 class MainWindow final : public QMainWindow {
     Q_OBJECT
 
@@ -39,7 +47,13 @@ public:
     explicit MainWindow(MainViewModel& viewModel, QWidget* parent = nullptr);
 
     // Opens a file given on the command line or dropped on the window.
-    void openFile(const QString& path);
+    void startSession(const QString& folder, const QStringList& paths);
+    static int checkSession();
+    static int checkSearch();
+    static int checkPanes();
+    bool activateSession(const QStringList& paths);
+    void checkTools();
+    jupiter::DocumentViewModel* openFile(const QString& path);
 
     // Exercises the menus, the tabs, the find bar and the settings window; used by the offscreen
     // app.smoke test.
@@ -52,7 +66,36 @@ protected:
     void dropEvent(QDropEvent* event) override;
 
 private:
+    void configureEditor(jupiter::SourceEditor* editor);
+    void findFiles();
+    void buildSearch(QMenu* edit);
+    void bookmarkCommand(int command);
+    SearchPanel* search_ = nullptr;
+    friend class SearchPanel;
+    void editorMenus(QMenu* edit, QMenu* view);
     void buildMenus();
+    void buildPanes(QMenu* view);
+    void openBeside(const QString& path);
+    void savePaneLayout();
+    void restorePanes();
+    void updatePanes();
+    void openWorkspaceFolder(const QString& path);
+    void buildNavigation(QMenu* file,QMenu* view);
+    EditorPanes* panes_=nullptr;
+    Navigation* navigation_=nullptr;
+    friend class EditorPanes;
+    friend class Navigation;
+    void buildTabCommands(QMenu* file, QMenu* view);
+    void refreshDocuments();
+    void updateCaption();
+    void renameTab();
+    enum class CloseGroup { Unchanged, Others, Left, Right, Unpinned };
+    void closeGroup(CloseGroup group);
+    void closeBatch(QList<QPointer<jupiter::DocumentViewModel>> targets);
+    QDockWidget* documentDock_ = nullptr;
+    QLineEdit* documentFilter_ = nullptr;
+    QListWidget* documents_ = nullptr;
+    bool refreshPending_ = false;
     void buildStatusBar();
     void showSettings();
     void restoreLayout();
@@ -70,6 +113,8 @@ private:
     bool saveAs(jupiter::DocumentViewModel& document, std::optional<jupiter::core::Encoding> encoding = {});
     void saveWithEncoding(jupiter::core::Encoding encoding);
     void saveAll();
+    void saveCopy(const QString& path);
+    bool copying_ = false;
     void closeDocument(int index);
     void closeAll();
     void goToLine();
@@ -80,6 +125,10 @@ private:
     void whenAllDiscardable(std::function<void()> then, bool first = true);
     void showFailure(const QString& title, const QString& message);
 
+    friend class EditorSession;
+    EditorSession* session_ = nullptr;
+    QAction* remember_ = nullptr;
+    Utilities* utilities_ = nullptr;
     MainViewModel& viewModel_;
     jupiter::DocumentTabs* tabs_ = nullptr;
     jupiter::FindBar* findBar_ = nullptr;
